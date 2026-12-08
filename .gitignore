@@ -1,0 +1,24 @@
+# Virtual environment
+.venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Secrets (never commit real keys)
+.env
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Audio & generated data (we'll keep demo assets explicitly when needed)
+data/raw/
+data/transcripts/
+data/chroma/
+
+# Test / tooling caches
+.pytest_cache/
+.ruff_cache/
