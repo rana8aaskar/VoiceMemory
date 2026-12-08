@@ -17,6 +17,7 @@ Thumbs.db
 # Audio & generated data (we'll keep demo assets explicitly when needed)
 data/raw/
 data/transcripts/
+data/chunks/
 data/chroma/
 
 # Test / tooling caches
