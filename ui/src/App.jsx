@@ -25,6 +25,8 @@ function App() {
   const [uploadError, setUploadError] = useState('')
   const [uploadResult, setUploadResult] = useState(null)
 
+  const [deletingId, setDeletingId] = useState('')
+
   async function loadRecordings() {
     setRecLoading(true)
     setRecError('')
@@ -92,6 +94,25 @@ function App() {
       setUploadError(err.message || 'Upload failed')
     } finally {
       setUploadLoading(false)
+    }
+  }
+
+  async function handleDelete(recordingId) {
+    const ok = window.confirm(`Delete "${recordingId}" from raw/transcripts/chunks/Chroma?`)
+    if (!ok) return
+    setDeletingId(recordingId)
+    setRecError('')
+    try {
+      const res = await fetch(`${API_BASE}/recordings/${encodeURIComponent(recordingId)}`, {
+        method: 'DELETE',
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data?.detail || `Delete failed (${res.status})`)
+      await loadRecordings()
+    } catch (err) {
+      setRecError(err.message || 'Delete failed')
+    } finally {
+      setDeletingId('')
     }
   }
 
@@ -199,10 +220,18 @@ function App() {
                       style={styles.recordingItem}
                     >
                       <div style={styles.recordingDot} />
-                      <div style={{ minWidth: 0 }}>
+                      <div style={{ minWidth: 0, flex: 1 }}>
                         <div style={styles.recordingTitle}>{r.title || r.recording_id}</div>
                         <div style={styles.recordingMeta}>{r.recording_id}</div>
                       </div>
+                      <button
+                        onClick={() => handleDelete(r.recording_id)}
+                        disabled={deletingId === r.recording_id}
+                        style={styles.deleteBtn}
+                        title="Delete recording"
+                      >
+                        {deletingId === r.recording_id ? 'Deleting...' : 'Delete'}
+                      </button>
                     </motion.div>
                   ))
                 )}
@@ -314,13 +343,14 @@ const styles = {
   fileInput: { color: '#c8d1ea', fontSize: 14 },
   primaryBtn: { padding: '12px 16px', borderRadius: 10, border: 'none', background: 'linear-gradient(135deg, #7c8cff, #6a78e8)', color: 'white', fontWeight: 600, cursor: 'pointer' },
   secondaryBtn: { padding: '10px 14px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.14)', background: 'rgba(255,255,255,0.04)', color: '#eef2ff', cursor: 'pointer' },
+  deleteBtn: { padding: '8px 10px', borderRadius: 8, border: '1px solid rgba(255,123,123,0.35)', background: 'rgba(255,123,123,0.08)', color: '#ffb0b0', cursor: 'pointer', fontSize: 12, fontWeight: 600 },
   error: { color: '#ff9b9b', marginTop: 12, marginBottom: 0 },
   successBox: { marginTop: 12, padding: '10px 12px', borderRadius: 10, background: 'rgba(126,224,163,0.1)', border: '1px solid rgba(126,224,163,0.2)', color: '#9fe7ba' },
   listHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, marginTop: 8 },
   sectionTitle: { margin: 0, fontSize: 16 },
   countPill: { fontSize: 12, color: '#c8d1ea', background: 'rgba(255,255,255,0.06)', padding: '4px 8px', borderRadius: 999, border: '1px solid rgba(255,255,255,0.08)' },
   recordingList: { display: 'flex', flexDirection: 'column', gap: 10 },
-  recordingItem: { display: 'flex', gap: 12, alignItems: 'flex-start', padding: '12px 12px', borderRadius: 12, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' },
+  recordingItem: { display: 'flex', gap: 12, alignItems: 'center', padding: '12px 12px', borderRadius: 12, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' },
   recordingDot: { width: 10, height: 10, borderRadius: 999, background: '#8be9c7', marginTop: 6, boxShadow: '0 0 0 4px rgba(139,233,199,0.08)' },
   recordingTitle: { fontWeight: 600, wordBreak: 'break-word' },
   recordingMeta: { color: '#9aa5c7', fontSize: 12, marginTop: 4, wordBreak: 'break-word' },

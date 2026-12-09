@@ -14,6 +14,7 @@ from sentence_transformers import SentenceTransformer
 
 from app.answer.llm import generate_answer
 from app.answer.prompt import build_messages, format_timestamp
+from app.retrieve.hybrid import hybrid_search
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -23,30 +24,20 @@ COLLECTION_NAME = "segments"
 
 
 def retrieve(question: str, n_results: int = 5) -> list[dict]:
-    """Embed the question and retrieve top matching chunks from Chroma."""
+    """Retrieve top matching chunks using hybrid search (vector + BM25 + RRF)."""
     client = chromadb.PersistentClient(path=str(CHROMA_DIR))
     collection = client.get_or_create_collection(name=COLLECTION_NAME)
-
     embedder = SentenceTransformer(EMBEDDING_MODEL_NAME)
-    q_emb = embedder.encode([question]).tolist()
 
-    results = collection.query(
-        query_embeddings=q_emb,
-        n_results=n_results,
-        include=["documents", "metadatas", "distances"],
+    return hybrid_search(
+        question=question,
+        embedder=embedder,
+        collection=collection,
+        top_k=n_results,
+        candidate_k=20,
+        use_vector=True,
+        use_bm25=True,
     )
-
-    chunks: list[dict] = []
-    for i in range(len(results["ids"][0])):
-        chunks.append(
-            {
-                "id": results["ids"][0][i],
-                "text": results["documents"][0][i],
-                "metadata": results["metadatas"][0][i],
-                "distance": results["distances"][0][i],
-            }
-        )
-    return chunks
 
 
 def print_citations(chunks: list[dict]) -> None:

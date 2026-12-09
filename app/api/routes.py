@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field
 from app.answer.llm import generate_answer
 from app.answer.prompt import build_messages, format_timestamp
 from app.ingest.pipeline import ingest_audio_file
+from app.delete_recording import delete_files_for_recording, delete_from_chroma
+from app.retrieve.hybrid import hybrid_search
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -63,6 +65,18 @@ def list_recordings(request: Request):
     return {"recordings": list(seen.values())}
 
 
+@router.delete("/recordings/{recording_id}")
+def delete_recording(recording_id: str):
+    deleted_files = delete_files_for_recording(recording_id)
+    deleted_vectors = delete_from_chroma(recording_id)
+    return {
+        "status": "ok",
+        "recording_id": recording_id,
+        "deleted_files": [str(p) for p in deleted_files],
+        "deleted_vectors": deleted_vectors,
+    }
+
+
 @router.post("/upload")
 async def upload_audio(
     request: Request,
@@ -109,31 +123,18 @@ def ask(payload: AskRequest, request: Request):
     embedder = app.state.embedder
     collection = app.state.collection
 
-    q_emb = embedder.encode([question]).tolist()
-    results = collection.query(
-        query_embeddings=q_emb,
-        n_results=payload.top_k,
-        include=["documents", "metadatas", "distances"],
+    chunks = hybrid_search(
+        question=question,
+        embedder=embedder,
+        collection=collection,
+        top_k=payload.top_k,
+        candidate_k=20,
+        use_vector=True,
+        use_bm25=True,
     )
 
-    ids = results.get("ids", [[]])[0]
-    docs = results.get("documents", [[]])[0]
-    metas = results.get("metadatas", [[]])[0]
-    distances = results.get("distances", [[]])[0]
-
-    if not ids:
+    if not chunks:
         return AskResponse(question=question, answer="I could not find that in your recordings.", citations=[])
-
-    chunks = []
-    for i in range(len(ids)):
-        chunks.append(
-            {
-                "id": ids[i],
-                "text": docs[i],
-                "metadata": metas[i],
-                "distance": distances[i],
-            }
-        )
 
     messages = build_messages(question, chunks)
     answer = generate_answer(messages)
