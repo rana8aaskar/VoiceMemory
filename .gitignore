@@ -23,3 +23,8 @@ data/chroma/
 # Test / tooling caches
 .pytest_cache/
 .ruff_cache/
+
+# Node / frontend
+node_modules/
+ui/dist/
+ui/.vite/
