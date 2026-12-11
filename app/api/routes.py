@@ -18,6 +18,7 @@ from app.delete_recording import delete_files_for_recording, delete_from_chroma
 from app.ingest.pipeline import get_user_dirs, ingest_audio_file
 from app.retrieve.hybrid import hybrid_search
 from app.retrieve.rerank import rerank_chunks
+import re
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -220,6 +221,16 @@ async def upload_audio(
     return {"status": "ok", **result}
 
 
+def _extract_citation_refs(answer: str) -> list[int]:
+    # Matches [1], [2] etc.
+    refs = []
+    for m in re.finditer(r"\[(\d+)\]", answer or ""):
+        n = int(m.group(1))
+        if n not in refs:
+            refs.append(n)
+    return refs
+
+
 @router.post("/ask", response_model=AskResponse)
 def ask(payload: AskRequest, request: Request, current_user: dict = Depends(get_current_user)):
     question = payload.question.strip()
@@ -273,4 +284,17 @@ def ask(payload: AskRequest, request: Request, current_user: dict = Depends(get_
             )
         )
 
-    return AskResponse(question=question, answer=answer, citations=citations)
+    # Show only citations actually referenced in the answer (fallback to top 2).
+    refs = _extract_citation_refs(answer)
+    if refs:
+        selected = [c for c in citations if c.source in refs]
+        if selected:
+            citations = selected
+    else:
+        citations = citations[:2]
+
+    # Clean citation markers from the displayed answer.
+    clean_answer = re.sub(r"\s*\[\d+\]", "", answer).strip()
+    clean_answer = re.sub(r"\s{2,}", " ", clean_answer)
+
+    return AskResponse(question=question, answer=clean_answer, citations=citations)
