@@ -8,6 +8,7 @@ __pycache__/
 
 # Secrets (never commit real keys)
 .env
+ui/.env
 
 # OS / editor
 .DS_Store
@@ -19,6 +20,8 @@ data/raw/
 data/transcripts/
 data/chunks/
 data/chroma/
+data/users/
+data/app.db
 
 # Test / tooling caches
 .pytest_cache/

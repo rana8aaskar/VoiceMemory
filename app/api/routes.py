@@ -2,18 +2,22 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from app.answer.llm import generate_answer
 from app.answer.prompt import build_messages, format_timestamp
-from app.ingest.pipeline import ingest_audio_file
+from app.auth.db import upsert_google_user
+from app.auth.deps import get_current_user
+from app.auth.google import verify_google_id_token
+from app.auth.security import create_access_token
 from app.delete_recording import delete_files_for_recording, delete_from_chroma
+from app.ingest.pipeline import get_user_dirs, ingest_audio_file
 from app.retrieve.hybrid import hybrid_search
+from app.retrieve.rerank import rerank_chunks
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-RAW_DIR = PROJECT_ROOT / "data" / "raw"
 ALLOWED_EXTENSIONS = {".wav", ".mp3", ".m4a", ".mp4", ".ogg", ".flac"}
 MAX_UPLOAD_MB = 50
 
@@ -21,9 +25,16 @@ MAX_UPLOAD_MB = 50
 router = APIRouter()
 
 
+class GoogleAuthRequest(BaseModel):
+    credential: str = Field(..., description="Google ID token credential")
+
+
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=1, description="User question")
     top_k: int = Field(5, ge=1, le=10, description="How many chunks to retrieve")
+    date_from: str | None = Field(None, description="Optional start date filter (YYYY-MM-DD)")
+    date_to: str | None = Field(None, description="Optional end date filter (YYYY-MM-DD)")
+    use_rerank: bool = Field(True, description="Rerank retrieved chunks with cross-encoder")
 
 
 class Citation(BaseModel):
@@ -47,10 +58,27 @@ def health():
     return {"status": "ok"}
 
 
+@router.post("/auth/google")
+def auth_google(payload: GoogleAuthRequest):
+    try:
+        profile = verify_google_id_token(payload.credential)
+    except Exception as e:
+        raise HTTPException(status_code=401, detail=f"Google authentication failed: {e}")
+
+    user = upsert_google_user(profile)
+    token = create_access_token(user)
+    return {"access_token": token, "token_type": "bearer", "user": user}
+
+
+@router.get("/auth/me")
+def auth_me(current_user: dict = Depends(get_current_user)):
+    return {"user": current_user}
+
+
 @router.get("/recordings")
-def list_recordings(request: Request):
+def list_recordings(request: Request, current_user: dict = Depends(get_current_user)):
     collection = request.app.state.collection
-    data = collection.get(include=["metadatas"])
+    data = collection.get(include=["metadatas"], where={"user_id": current_user["id"]})
 
     seen = {}
     for meta in data.get("metadatas", []):
@@ -66,9 +94,9 @@ def list_recordings(request: Request):
 
 
 @router.delete("/recordings/{recording_id}")
-def delete_recording(recording_id: str):
-    deleted_files = delete_files_for_recording(recording_id)
-    deleted_vectors = delete_from_chroma(recording_id)
+def delete_recording(recording_id: str, current_user: dict = Depends(get_current_user)):
+    deleted_files = delete_files_for_recording(recording_id, current_user["id"])
+    deleted_vectors = delete_from_chroma(recording_id, current_user["id"])
     return {
         "status": "ok",
         "recording_id": recording_id,
@@ -82,6 +110,7 @@ async def upload_audio(
     request: Request,
     file: UploadFile = File(...),
     language: str | None = None,
+    current_user: dict = Depends(get_current_user),
 ):
     if not file.filename:
         raise HTTPException(status_code=400, detail="No filename provided.")
@@ -90,8 +119,9 @@ async def upload_audio(
     if suffix not in ALLOWED_EXTENSIONS:
         raise HTTPException(status_code=400, detail=f"Unsupported file type: {suffix}")
 
-    RAW_DIR.mkdir(parents=True, exist_ok=True)
-    save_path = RAW_DIR / file.filename
+    dirs = get_user_dirs(current_user["id"])
+    dirs["raw"].mkdir(parents=True, exist_ok=True)
+    save_path = dirs["raw"] / file.filename
 
     contents = await file.read()
     size_mb = len(contents) / (1024 * 1024)
@@ -105,16 +135,20 @@ async def upload_audio(
             input_path=save_path,
             embedder=request.app.state.embedder,
             collection=request.app.state.collection,
+            user_id=current_user["id"],
             language=language,
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Ingestion failed: {e}")
+        msg = str(e)
+        if "413" in msg or "Request Entity Too Large" in msg:
+            msg = "Audio file is too large for transcription. Try a shorter clip or a smaller file."
+        raise HTTPException(status_code=500, detail=f"Ingestion failed: {msg}")
 
     return {"status": "ok", **result}
 
 
 @router.post("/ask", response_model=AskResponse)
-def ask(payload: AskRequest, request: Request):
+def ask(payload: AskRequest, request: Request, current_user: dict = Depends(get_current_user)):
     question = payload.question.strip()
     if not question:
         raise HTTPException(status_code=400, detail="Question cannot be empty.")
@@ -122,19 +156,30 @@ def ask(payload: AskRequest, request: Request):
     app = request.app
     embedder = app.state.embedder
     collection = app.state.collection
+    reranker = getattr(app.state, "reranker", None)
 
+    # Retrieve more candidates first, then rerank down to top_k.
+    candidate_k = max(payload.top_k * 4, 20)
     chunks = hybrid_search(
         question=question,
         embedder=embedder,
         collection=collection,
-        top_k=payload.top_k,
-        candidate_k=20,
+        top_k=candidate_k,
+        candidate_k=candidate_k,
         use_vector=True,
         use_bm25=True,
+        date_from=payload.date_from,
+        date_to=payload.date_to,
+        user_id=current_user["id"],
     )
 
     if not chunks:
         return AskResponse(question=question, answer="I could not find that in your recordings.", citations=[])
+
+    if payload.use_rerank:
+        chunks = rerank_chunks(question, chunks, top_k=payload.top_k, reranker=reranker)
+    else:
+        chunks = chunks[: payload.top_k]
 
     messages = build_messages(question, chunks)
     answer = generate_answer(messages)

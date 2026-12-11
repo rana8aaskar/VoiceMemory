@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 
 const API_BASE = 'http://127.0.0.1:8000'
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
+const TOKEN_KEY = 'vm_token'
+const USER_KEY = 'vm_user'
 
 const fadeUp = {
   hidden: { opacity: 0, y: 16 },
@@ -9,6 +12,12 @@ const fadeUp = {
 }
 
 function App() {
+  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY) || '')
+  const [user, setUser] = useState(() => {
+    const raw = localStorage.getItem(USER_KEY)
+    return raw ? JSON.parse(raw) : null
+  })
+
   const [question, setQuestion] = useState('')
   const [answer, setAnswer] = useState('')
   const [citations, setCitations] = useState([])
@@ -26,12 +35,36 @@ function App() {
   const [uploadResult, setUploadResult] = useState(null)
 
   const [deletingId, setDeletingId] = useState('')
+  const [authError, setAuthError] = useState('')
+  const googleBtnRef = useRef(null)
+
+  function logout() {
+    localStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem(USER_KEY)
+    setToken('')
+    setUser(null)
+    setRecordings([])
+    setAnswer('')
+    setCitations([])
+  }
+
+  async function apiFetch(path, options = {}) {
+    const headers = { ...(options.headers || {}) }
+    if (token) headers.Authorization = `Bearer ${token}`
+    const res = await fetch(`${API_BASE}${path}`, { ...options, headers })
+    if (res.status === 401) {
+      logout()
+      throw new Error('Session expired. Please sign in again.')
+    }
+    return res
+  }
 
   async function loadRecordings() {
+    if (!token) return
     setRecLoading(true)
     setRecError('')
     try {
-      const res = await fetch(`${API_BASE}/recordings`)
+      const res = await apiFetch('/recordings')
       if (!res.ok) throw new Error(`Failed to load recordings (${res.status})`)
       const data = await res.json()
       setRecordings(data.recordings || [])
@@ -43,8 +76,57 @@ function App() {
   }
 
   useEffect(() => {
-    loadRecordings()
-  }, [])
+    if (token) loadRecordings()
+  }, [token])
+
+  // Setup Google button when logged out
+  useEffect(() => {
+    if (token) return
+    if (!GOOGLE_CLIENT_ID) {
+      setAuthError('Missing VITE_GOOGLE_CLIENT_ID in ui/.env')
+      return
+    }
+
+    let cancelled = false
+    function initGoogle() {
+      if (cancelled) return
+      if (!window.google?.accounts?.id || !googleBtnRef.current) {
+        setTimeout(initGoogle, 200)
+        return
+      }
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: async (response) => {
+          setAuthError('')
+          try {
+            const res = await fetch(`${API_BASE}/auth/google`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ credential: response.credential }),
+            })
+            const data = await res.json().catch(() => ({}))
+            if (!res.ok) throw new Error(data?.detail || 'Google sign-in failed')
+            localStorage.setItem(TOKEN_KEY, data.access_token)
+            localStorage.setItem(USER_KEY, JSON.stringify(data.user))
+            setToken(data.access_token)
+            setUser(data.user)
+          } catch (err) {
+            setAuthError(err.message || 'Google sign-in failed')
+          }
+        },
+      })
+      googleBtnRef.current.innerHTML = ''
+      window.google.accounts.id.renderButton(googleBtnRef.current, {
+        theme: 'outline',
+        size: 'large',
+        shape: 'pill',
+        text: 'signin_with',
+        width: 320,
+      })
+    }
+    initGoogle()
+    return () => { cancelled = true }
+  }, [token])
 
   async function handleAsk(e) {
     e.preventDefault()
@@ -54,7 +136,7 @@ function App() {
     setAnswer('')
     setCitations([])
     try {
-      const res = await fetch(`${API_BASE}/ask`, {
+      const res = await apiFetch('/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question, top_k: 5 }),
@@ -83,7 +165,7 @@ function App() {
       const formData = new FormData()
       formData.append('file', file)
       if (language.trim()) formData.append('language', language.trim())
-      const res = await fetch(`${API_BASE}/upload`, { method: 'POST', body: formData })
+      const res = await apiFetch('/upload', { method: 'POST', body: formData })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data?.detail || `Upload failed (${res.status})`)
       setUploadResult(data)
@@ -98,14 +180,12 @@ function App() {
   }
 
   async function handleDelete(recordingId) {
-    const ok = window.confirm(`Delete "${recordingId}" from raw/transcripts/chunks/Chroma?`)
+    const ok = window.confirm(`Delete "${recordingId}" from your recordings?`)
     if (!ok) return
     setDeletingId(recordingId)
     setRecError('')
     try {
-      const res = await fetch(`${API_BASE}/recordings/${encodeURIComponent(recordingId)}`, {
-        method: 'DELETE',
-      })
+      const res = await apiFetch(`/recordings/${encodeURIComponent(recordingId)}`, { method: 'DELETE' })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data?.detail || `Delete failed (${res.status})`)
       await loadRecordings()
@@ -114,6 +194,25 @@ function App() {
     } finally {
       setDeletingId('')
     }
+  }
+
+  if (!token || !user) {
+    return (
+      <div style={styles.page}>
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} style={styles.loginCard}>
+          <div style={styles.badge}>AI Voice Memory</div>
+          <h1 style={{ ...styles.title, marginBottom: 10 }}>VoiceMemory</h1>
+          <p style={styles.subtitle}>Sign in with Google to access your private recordings and ask questions.</p>
+          <div style={{ marginTop: 24, display: 'flex', justifyContent: 'center' }}>
+            <div ref={googleBtnRef} />
+          </div>
+          {authError && <p style={{ ...styles.error, textAlign: 'center' }}>{authError}</p>}
+          <p style={{ marginTop: 20, color: '#8b95b5', fontSize: 13, textAlign: 'center' }}>
+            Each user sees only their own recordings.
+          </p>
+        </motion.div>
+      </div>
+    )
   }
 
   return (
@@ -131,15 +230,15 @@ function App() {
             Upload recordings, transcribe them, and ask questions with timestamped citations.
           </p>
         </div>
-        <div style={styles.stats}>
-          <div style={styles.statCard}>
-            <div style={styles.statLabel}>Recordings</div>
-            <div style={styles.statValue}>{recordings.length}</div>
+        <div style={styles.headerRight}>
+          <div style={styles.userCard}>
+            {user.picture && <img src={user.picture} alt="" style={styles.avatar} />}
+            <div style={{ minWidth: 0 }}>
+              <div style={styles.userName}>{user.name || 'User'}</div>
+              <div style={styles.userEmail}>{user.email}</div>
+            </div>
           </div>
-          <div style={styles.statCard}>
-            <div style={styles.statLabel}>Status</div>
-            <div style={{ ...styles.statValue, fontSize: 16, color: '#8be9c7' }}>Ready</div>
-          </div>
+          <button onClick={logout} style={styles.secondaryBtn}>Sign out</button>
         </div>
       </motion.header>
 
@@ -148,7 +247,7 @@ function App() {
           <div style={styles.cardHeader}>
             <div>
               <h2 style={styles.cardTitle}>Recordings</h2>
-              <p style={styles.cardSub}>Upload audio and manage indexed sources.</p>
+              <p style={styles.cardSub}>Upload audio and manage your indexed sources.</p>
             </div>
             <button onClick={loadRecordings} disabled={recLoading} style={styles.secondaryBtn}>
               {recLoading ? 'Refreshing...' : 'Refresh'}
@@ -163,7 +262,6 @@ function App() {
               onChange={(e) => setFile(e.target.files?.[0] || null)}
               style={styles.fileInput}
             />
-
             <label style={styles.label}>Language (optional)</label>
             <input
               value={language}
@@ -171,7 +269,6 @@ function App() {
               placeholder="hi, en (leave empty for auto)"
               style={styles.input}
             />
-
             <motion.button
               whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.99 }}
@@ -184,11 +281,7 @@ function App() {
           </form>
 
           <AnimatePresence>
-            {uploadError && (
-              <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={styles.error}>
-                {uploadError}
-              </motion.p>
-            )}
+            {uploadError && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={styles.error}>{uploadError}</motion.p>}
             {uploadResult && (
               <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} style={styles.successBox}>
                 <strong>Indexed:</strong> {uploadResult.recording_id} <span style={{ color: '#b8c2e0' }}>({uploadResult.num_chunks} chunks)</span>
@@ -198,12 +291,10 @@ function App() {
 
           <div style={{ marginTop: 20 }}>
             <div style={styles.listHeader}>
-              <h3 style={styles.sectionTitle}>Indexed recordings</h3>
+              <h3 style={styles.sectionTitle}>Your recordings</h3>
               <span style={styles.countPill}>{recordings.length}</span>
             </div>
-
             {recError && <p style={styles.error}>{recError}</p>}
-
             <div style={styles.recordingList}>
               <AnimatePresence>
                 {recordings.length === 0 && !recLoading ? (
@@ -270,13 +361,7 @@ function App() {
 
           <AnimatePresence>
             {answer && (
-              <motion.div
-                key="answer"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                style={styles.answerBox}
-              >
+              <motion.div key="answer" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} style={styles.answerBox}>
                 <div style={styles.answerLabel}>Answer</div>
                 <p style={styles.answerText}>{answer}</p>
               </motion.div>
@@ -288,7 +373,6 @@ function App() {
               <h3 style={styles.sectionTitle}>Citations</h3>
               <span style={styles.countPill}>{citations.length}</span>
             </div>
-
             <div style={styles.citationList}>
               <AnimatePresence>
                 {citations.length === 0 ? (
@@ -325,13 +409,14 @@ function App() {
 const styles = {
   page: { maxWidth: 1280, margin: '0 auto', padding: '32px 20px 48px' },
   header: { display: 'flex', justifyContent: 'space-between', gap: 24, alignItems: 'flex-start', marginBottom: 28, flexWrap: 'wrap' },
+  headerRight: { display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
   badge: { display: 'inline-block', padding: '6px 10px', borderRadius: 999, background: 'rgba(124,140,255,0.15)', color: '#c7d0ff', fontSize: 12, fontWeight: 600, letterSpacing: 0.3, marginBottom: 12, border: '1px solid rgba(124,140,255,0.25)' },
   title: { margin: 0, fontSize: 42, lineHeight: 1.1, letterSpacing: -0.5 },
   subtitle: { margin: '10px 0 0', color: '#aab3d1', maxWidth: 700, fontSize: 16 },
-  stats: { display: 'flex', gap: 12 },
-  statCard: { background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 14, padding: '14px 18px', minWidth: 120, backdropFilter: 'blur(10px)' },
-  statLabel: { color: '#aab3d1', fontSize: 12, marginBottom: 6 },
-  statValue: { fontSize: 28, fontWeight: 700 },
+  userCard: { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 14 },
+  avatar: { width: 36, height: 36, borderRadius: 999, border: '1px solid rgba(255,255,255,0.2)' },
+  userName: { fontSize: 14, fontWeight: 600 },
+  userEmail: { fontSize: 12, color: '#aab3d1' },
   grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: 20 },
   card: { background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 20, padding: 22, boxShadow: '0 10px 30px rgba(0,0,0,0.25)', backdropFilter: 'blur(10px)' },
   cardHeader: { display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'flex-start', marginBottom: 18 },
@@ -351,7 +436,7 @@ const styles = {
   countPill: { fontSize: 12, color: '#c8d1ea', background: 'rgba(255,255,255,0.06)', padding: '4px 8px', borderRadius: 999, border: '1px solid rgba(255,255,255,0.08)' },
   recordingList: { display: 'flex', flexDirection: 'column', gap: 10 },
   recordingItem: { display: 'flex', gap: 12, alignItems: 'center', padding: '12px 12px', borderRadius: 12, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' },
-  recordingDot: { width: 10, height: 10, borderRadius: 999, background: '#8be9c7', marginTop: 6, boxShadow: '0 0 0 4px rgba(139,233,199,0.08)' },
+  recordingDot: { width: 10, height: 10, borderRadius: 999, background: '#8be9c7', marginTop: 0, boxShadow: '0 0 0 4px rgba(139,233,199,0.08)' },
   recordingTitle: { fontWeight: 600, wordBreak: 'break-word' },
   recordingMeta: { color: '#9aa5c7', fontSize: 12, marginTop: 4, wordBreak: 'break-word' },
   askRow: { display: 'flex', gap: 10, alignItems: 'center' },
@@ -365,6 +450,7 @@ const styles = {
   timeBadge: { fontSize: 12, color: '#b8c2e0', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' },
   citationTitle: { fontWeight: 600, marginBottom: 2 },
   emptyState: { padding: 16, borderRadius: 12, border: '1px dashed rgba(255,255,255,0.14)', color: '#aab3d1', background: 'rgba(255,255,255,0.02)' },
+  loginCard: { maxWidth: 520, margin: '10vh auto 0', padding: 28, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 20, boxShadow: '0 10px 30px rgba(0,0,0,0.25)', backdropFilter: 'blur(10px)' },
 }
 
 export default App

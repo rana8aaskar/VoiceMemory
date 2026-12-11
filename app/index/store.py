@@ -44,16 +44,24 @@ def index_chunks(chunks: list[dict], embedder: SentenceTransformer, collection) 
 
     texts = [c["text"] for c in chunks]
     ids = [c["id"] for c in chunks]
-    metadatas = [
-        {
+    metadatas = []
+    for c in chunks:
+        meta = {
             "recording_id": c["recording_id"],
             "start": float(c["start"]),
             "end": float(c["end"]),
             "recorded_ts": int(c["recorded_ts"]),
             "title": c.get("title", c["recording_id"]),
         }
-        for c in chunks
-    ]
+        # Preserve user_id (needed for multi-user isolation) and any extra metadata.
+        extra = c.get("metadata", {})
+        if isinstance(extra, dict):
+            for k, v in extra.items():
+                if v is not None and k not in meta:
+                    meta[k] = v
+        if c.get("user_id") and "user_id" not in meta:
+            meta["user_id"] = c["user_id"]
+        metadatas.append(meta)
 
     print(f"Embedding {len(texts)} chunks...")
     embeddings = embedder.encode(texts, show_progress_bar=True).tolist()

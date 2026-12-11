@@ -19,9 +19,10 @@ def _rrf_merge(rankings: list[list[str]], k: int = 60) -> dict[str, float]:
     return scores
 
 
-def _get_all_chunks(collection) -> list[dict]:
-    """Fetch all stored chunks from Chroma (used for BM25 + metadata lookup)."""
-    data = collection.get(include=["documents", "metadatas"])
+def _get_all_chunks(collection, user_id: str | None = None) -> list[dict]:
+    """Fetch stored chunks from Chroma (used for BM25 + metadata lookup)."""
+    where = {"user_id": user_id} if user_id else None
+    data = collection.get(include=["documents", "metadatas"], where=where)
     ids = data.get("ids", [])
     docs = data.get("documents", [])
     metas = data.get("metadatas", [])
@@ -38,6 +39,19 @@ def _get_all_chunks(collection) -> list[dict]:
     return items
 
 
+def _in_date_range(meta: dict, date_from: str | None, date_to: str | None) -> bool:
+    """Filter by recorded_ts (ISO string/date prefix). If no recorded_ts, keep the chunk."""
+    ts = meta.get("recorded_ts")
+    if not ts:
+        return True
+    ts_date = str(ts)[:10]  # YYYY-MM-DD
+    if date_from and ts_date < date_from:
+        return False
+    if date_to and ts_date > date_to:
+        return False
+    return True
+
+
 def hybrid_search(
     question: str,
     embedder,
@@ -46,9 +60,14 @@ def hybrid_search(
     candidate_k: int = 20,
     use_vector: bool = True,
     use_bm25: bool = True,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    user_id: str | None = None,
 ) -> list[dict]:
     """Return top chunks using vector search, BM25, or hybrid RRF."""
-    all_chunks = _get_all_chunks(collection)
+    all_chunks = _get_all_chunks(collection, user_id=user_id)
+    if date_from or date_to:
+        all_chunks = [c for c in all_chunks if _in_date_range(c.get("metadata", {}), date_from, date_to)]
     if not all_chunks:
         return []
 
@@ -58,24 +77,34 @@ def hybrid_search(
     # 1) Vector search (Chroma)
     if use_vector:
         q_emb = embedder.encode([question]).tolist()
+        # Fetch extra when date filters are active because some results may be filtered out.
+        fetch_k = min(max(candidate_k, top_k) * 3 if (date_from or date_to) else candidate_k, len(all_chunks))
+        where = {"user_id": user_id} if user_id else None
         v = collection.query(
             query_embeddings=q_emb,
-            n_results=min(candidate_k, len(all_chunks)),
+            n_results=max(fetch_k, 1),
             include=["documents", "metadatas", "distances"],
+            where=where,
         )
         v_ids = (v.get("ids") or [[]])[0]
-        rankings.append(v_ids)
-
-        # Ensure vector-returned docs are available (they should be).
         v_docs = (v.get("documents") or [[]])[0]
         v_metas = (v.get("metadatas") or [[]])[0]
+
+        filtered_v_ids = []
         for i, doc_id in enumerate(v_ids):
+            meta = v_metas[i] if i < len(v_metas) else {}
+            if date_from or date_to:
+                if not _in_date_range(meta, date_from, date_to):
+                    continue
+            # Ensure metadata/text available
             if doc_id not in by_id:
                 by_id[doc_id] = {
                     "id": doc_id,
                     "text": v_docs[i] if i < len(v_docs) else "",
-                    "metadata": v_metas[i] if i < len(v_metas) else {},
+                    "metadata": meta,
                 }
+            filtered_v_ids.append(doc_id)
+        rankings.append(filtered_v_ids[:candidate_k])
 
     # 2) BM25 keyword search over all chunks
     if use_bm25:

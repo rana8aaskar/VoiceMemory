@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sentence_transformers import SentenceTransformer
 
 from app.api.routes import router
+from app.retrieve.rerank import get_reranker
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +27,9 @@ async def lifespan(app: FastAPI):
     print("Opening ChromaDB...")
     client = chromadb.PersistentClient(path=str(CHROMA_DIR))
     app.state.collection = client.get_or_create_collection(name=COLLECTION_NAME)
+
+    print("Loading reranker model...")
+    app.state.reranker = get_reranker()
 
     yield
     # No special cleanup needed for now.

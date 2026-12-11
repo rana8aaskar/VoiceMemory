@@ -46,6 +46,29 @@ def convert_to_wav(input_path: Path, output_path: Path) -> None:
         raise RuntimeError(f"ffmpeg failed for {input_path.name}")
 
 
+def convert_for_transcription(input_path: Path, output_path: Path) -> None:
+    """Create a small compressed audio file for Whisper upload (mp3)."""
+    command = [
+        "ffmpeg",
+        "-y",
+        "-i",
+        str(input_path),
+        "-ar",
+        "16000",
+        "-ac",
+        "1",
+        "-b:a",
+        "64k",
+        str(output_path),
+    ]
+    print(f"Creating transcription copy: {input_path.name} -> {output_path.name}")
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode != 0:
+        print("FFmpeg failed!")
+        print(result.stderr)
+        raise RuntimeError(f"ffmpeg failed for {input_path.name}")
+
+
 def main() -> None:
     if not RAW_DIR.exists():
         raise FileNotFoundError(f"Raw audio folder not found: {RAW_DIR}")
