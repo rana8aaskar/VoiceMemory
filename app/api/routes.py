@@ -89,9 +89,12 @@ def list_recordings(request: Request, current_user: dict = Depends(get_current_u
                 "recording_id": rec_id,
                 "title": meta.get("title", rec_id),
                 "recorded_ts": meta.get("recorded_ts"),
+                "recorded_at": meta.get("recorded_at"),
             }
 
-    return {"recordings": list(seen.values())}
+    recordings = list(seen.values())
+    recordings.sort(key=lambda r: (r.get("recorded_at") or "", r.get("recorded_ts") or 0), reverse=True)
+    return {"recordings": recordings}
 
 
 @router.delete("/recordings/{recording_id}")
@@ -111,6 +114,7 @@ async def upload_audio(
     request: Request,
     file: UploadFile = File(...),
     language: str | None = Form(None),
+    recorded_at: str | None = Form(None),
     enable_diarization: bool = Form(False),
     current_user: dict = Depends(get_current_user),
 ):
@@ -140,6 +144,7 @@ async def upload_audio(
             user_id=current_user["id"],
             language=language,
             enable_diarization=enable_diarization,
+            recorded_at=recorded_at,
         )
     except Exception as e:
         msg = str(e)

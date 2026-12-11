@@ -30,10 +30,14 @@ function App() {
 
   const [file, setFile] = useState(null)
   const [language, setLanguage] = useState('')
+  const [recordedAt, setRecordedAt] = useState('')
   const [enableDiarization, setEnableDiarization] = useState(false)
   const [uploadLoading, setUploadLoading] = useState(false)
   const [uploadError, setUploadError] = useState('')
   const [uploadResult, setUploadResult] = useState(null)
+
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
 
   const [deletingId, setDeletingId] = useState('')
   const [authError, setAuthError] = useState('')
@@ -137,10 +141,13 @@ function App() {
     setAnswer('')
     setCitations([])
     try {
+      const payload = { question, top_k: 5 }
+      if (dateFrom) payload.date_from = dateFrom
+      if (dateTo) payload.date_to = dateTo
       const res = await apiFetch('/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question, top_k: 5 }),
+        body: JSON.stringify(payload),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data?.detail || `Request failed (${res.status})`)
@@ -166,6 +173,7 @@ function App() {
       const formData = new FormData()
       formData.append('file', file)
       if (language.trim()) formData.append('language', language.trim())
+      if (recordedAt) formData.append('recorded_at', recordedAt)
       formData.append('enable_diarization', enableDiarization ? 'true' : 'false')
       const res = await apiFetch('/upload', { method: 'POST', body: formData })
       const data = await res.json().catch(() => ({}))
@@ -272,6 +280,14 @@ function App() {
               style={styles.input}
             />
 
+            <label style={styles.label}>Recorded at (optional, for date/time filtering)</label>
+            <input
+              type="datetime-local"
+              value={recordedAt}
+              onChange={(e) => setRecordedAt(e.target.value)}
+              style={styles.input}
+            />
+
             <label style={styles.checkRow}>
               <input
                 type="checkbox"
@@ -327,7 +343,9 @@ function App() {
                       <div style={styles.recordingDot} />
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div style={styles.recordingTitle}>{r.title || r.recording_id}</div>
-                        <div style={styles.recordingMeta}>{r.recording_id}</div>
+                        <div style={styles.recordingMeta}>
+                          {r.recorded_at ? `Recorded: ${r.recorded_at}` : r.recorded_ts ? `Recorded ts: ${r.recorded_ts}` : r.recording_id}
+                        </div>
                       </div>
                       <button
                         onClick={() => handleDelete(r.recording_id)}
@@ -353,22 +371,35 @@ function App() {
             </div>
           </div>
 
-          <form onSubmit={handleAsk} style={styles.askRow}>
-            <input
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              placeholder="e.g. What did we decide about the deadline?"
-              style={{ ...styles.input, margin: 0 }}
-            />
-            <motion.button
-              whileHover={{ scale: 1.01 }}
-              whileTap={{ scale: 0.99 }}
-              type="submit"
-              disabled={askLoading}
-              style={{ ...styles.primaryBtn, minWidth: 120, opacity: askLoading ? 0.7 : 1 }}
-            >
-              {askLoading ? 'Thinking...' : 'Ask'}
-            </motion.button>
+          <form onSubmit={handleAsk} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={styles.askRow}>
+              <input
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                placeholder="e.g. What did we decide about the deadline?"
+                style={{ ...styles.input, margin: 0 }}
+              />
+              <motion.button
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.99 }}
+                type="submit"
+                disabled={askLoading}
+                style={{ ...styles.primaryBtn, minWidth: 120, opacity: askLoading ? 0.7 : 1 }}
+              >
+                {askLoading ? 'Thinking...' : 'Ask'}
+              </motion.button>
+            </div>
+            <div style={styles.filterRow}>
+              <div style={{ flex: 1 }}>
+                <label style={styles.label}>From (date/time)</label>
+                <input type="datetime-local" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} style={styles.input} />
+              </div>
+              <div style={{ flex: 1 }}>
+                <label style={styles.label}>To (date/time)</label>
+                <input type="datetime-local" value={dateTo} onChange={(e) => setDateTo(e.target.value)} style={styles.input} />
+              </div>
+            </div>
+            <div style={styles.checkHint}>If set, retrieval uses only recordings inside this time interval.</div>
           </form>
 
           {askError && <p style={styles.error}>{askError}</p>}
@@ -459,6 +490,7 @@ const styles = {
   recordingTitle: { fontWeight: 600, wordBreak: 'break-word' },
   recordingMeta: { color: '#9aa5c7', fontSize: 12, marginTop: 4, wordBreak: 'break-word' },
   askRow: { display: 'flex', gap: 10, alignItems: 'center' },
+  filterRow: { display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' },
   answerBox: { marginTop: 18, padding: 18, borderRadius: 14, background: 'linear-gradient(180deg, rgba(124,140,255,0.12), rgba(255,255,255,0.03))', border: '1px solid rgba(124,140,255,0.2)' },
   answerLabel: { fontSize: 12, color: '#c7d0ff', textTransform: 'uppercase', letterSpacing: 0.8, fontWeight: 700, marginBottom: 8 },
   answerText: { margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.7, color: '#eef2ff' },

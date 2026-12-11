@@ -39,16 +39,56 @@ def _get_all_chunks(collection, user_id: str | None = None) -> list[dict]:
     return items
 
 
-def _in_date_range(meta: dict, date_from: str | None, date_to: str | None) -> bool:
-    """Filter by recorded_ts (ISO string/date prefix). If no recorded_ts, keep the chunk."""
+def _normalize_dt(value: str) -> str:
+    # Accept "YYYY-MM-DDTHH:MM", "YYYY-MM-DD HH:MM", or date-only.
+    return value.strip().replace(" ", "T")
+
+
+def _recorded_dt(meta: dict) -> str | None:
+    rec_at = meta.get("recorded_at")
+    if rec_at:
+        return _normalize_dt(str(rec_at))
     ts = meta.get("recorded_ts")
-    if not ts:
+    if ts:
+        try:
+            import datetime as _dt
+            return _dt.datetime.fromtimestamp(int(ts)).strftime("%Y-%m-%dT%H:%M")
+        except Exception:
+            return None
+    return None
+
+
+def _in_date_range(meta: dict, date_from: str | None, date_to: str | None) -> bool:
+    """Filter by recorded_at/recorded_ts. If interval is provided, keep only matches."""
+    if not date_from and not date_to:
         return True
-    ts_date = str(ts)[:10]  # YYYY-MM-DD
-    if date_from and ts_date < date_from:
+
+    value = _recorded_dt(meta)
+    if not value:
+        # Strict when user asked for an interval.
         return False
-    if date_to and ts_date > date_to:
-        return False
+
+    start = _normalize_dt(date_from) if date_from else None
+    end = _normalize_dt(date_to) if date_to else None
+
+    # Date-only comparisons use day precision; datetime uses minute precision.
+    value_day = value[:10]
+    value_min = value[:16]
+
+    if start:
+        if len(start) == 10:
+            if value_day < start:
+                return False
+        else:
+            if value_min < start[:16]:
+                return False
+    if end:
+        if len(end) == 10:
+            if value_day > end:  # inclusive end day
+                return False
+        else:
+            if value_min > end[:16]:
+                return False
     return True
 
 

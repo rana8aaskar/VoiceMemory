@@ -34,6 +34,7 @@ def ingest_audio_file(
     user_id: str,
     language: str | None = None,
     enable_diarization: bool | None = None,
+    recorded_at: str | None = None,
 ) -> dict:
     """Run the full ingestion pipeline for one audio file (user-scoped)."""
     dirs = get_user_dirs(user_id)
@@ -106,9 +107,14 @@ def ingest_audio_file(
 
     # 3) Chunk
     recorded_ts = int(input_path.stat().st_mtime)
+    recorded_at_value = (recorded_at or "").strip() or None
     chunks = make_chunks(transcript, recording_id=recording_id, recorded_ts=recorded_ts)
     for chunk in chunks:
+        if recorded_at_value:
+            chunk["recorded_at"] = recorded_at_value
         chunk.setdefault("metadata", {})["user_id"] = user_id
+        if recorded_at_value:
+            chunk.setdefault("metadata", {})["recorded_at"] = recorded_at_value
     chunks_path = dirs["chunks"] / f"{recording_id}.chunks.json"
     chunks_path.write_text(json.dumps(chunks, ensure_ascii=False, indent=2), encoding="utf-8")
 

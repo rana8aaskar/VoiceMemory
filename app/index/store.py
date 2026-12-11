@@ -50,9 +50,11 @@ def index_chunks(chunks: list[dict], embedder: SentenceTransformer, collection) 
             "recording_id": c["recording_id"],
             "start": float(c["start"]),
             "end": float(c["end"]),
-            "recorded_ts": int(c["recorded_ts"]),
+            "recorded_ts": int(c["recorded_ts"]) if str(c.get("recorded_ts", "")).isdigit() else 0,
             "title": c.get("title", c["recording_id"]),
         }
+        if c.get("recorded_at"):
+            meta["recorded_at"] = str(c["recorded_at"])
         if c.get("speakers"):
             meta["speakers"] = c["speakers"]
         # Preserve user_id (needed for multi-user isolation) and any extra metadata.
