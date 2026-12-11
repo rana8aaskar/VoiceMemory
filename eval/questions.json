@@ -1,14 +1,63 @@
 [
   {
     "id": "q1",
-    "question": "REPLACE: ask a real question from your recording",
-    "gold_recording_id": "REPLACE_RECORDING_ID",
-    "gold_keywords": ["keyword1", "keyword2"]
+    "question": "What did the narrator notice about passersby in spring?",
+    "gold_recording_id": "WhatsApp Audio 2026-12-08 at 19.33.23",
+    "gold_keywords": ["passerby", "quiet"]
   },
   {
     "id": "q2",
-    "question": "REPLACE: another real question",
-    "gold_recording_id": "REPLACE_RECORDING_ID",
-    "gold_keywords": ["keyword1"]
+    "question": "Where was the narrator leaving for in two hours?",
+    "gold_recording_id": "WhatsApp Audio 2026-12-08 at 19.33.23",
+    "gold_keywords": ["dacha"]
+  },
+  {
+    "id": "q3",
+    "question": "What did the pretty girl call the peddler to buy?",
+    "gold_recording_id": "WhatsApp Audio 2026-12-08 at 19.33.23",
+    "gold_keywords": ["flower"]
+  },
+  {
+    "id": "q4",
+    "question": "Which islands or roads were mentioned for the dacha residents?",
+    "gold_recording_id": "WhatsApp Audio 2026-12-08 at 19.33.23",
+    "gold_keywords": ["Islands", "road"]
+  },
+  {
+    "id": "q5",
+    "question": "What happened when the narrator reached the city gates?",
+    "gold_recording_id": "WhatsApp Audio 2026-12-08 at 19.33.24",
+    "gold_keywords": ["city gates"]
+  },
+  {
+    "id": "q6",
+    "question": "Why did the narrator feel like he was suddenly in Italy?",
+    "gold_recording_id": "WhatsApp Audio 2026-12-08 at 19.33.24",
+    "gold_keywords": ["Italy"]
+  },
+  {
+    "id": "q7",
+    "question": "What were people smoking in that scene?",
+    "gold_recording_id": "WhatsApp Audio 2026-12-08 at 19.33.24",
+    "gold_keywords": ["cigar"]
+  },
+  {
+    "id": "q8",
+    "question": "Who did the narrator compare the scene to when describing sudden beauty and life?",
+    "gold_recording_id": "WhatsApp Audio 2026-12-08 at 19.33.24",
+    "gold_keywords": ["girl", "smile"]
+  },
+  {
+    "id": "q9",
+    "question": "Did the narrator mention buying flowers for a city apartment?",
+    "gold_recording_id": "WhatsApp Audio 2026-12-08 at 19.33.23",
+    "gold_keywords": ["flowers", "apartment"]
+  },
+  {
+    "id": "q10",
+    "question": "What did the narrator say about Bitcoin prices?",
+    "gold_recording_id": "",
+    "gold_keywords": ["bitcoin"],
+    "expected_not_found": true
   }
 ]

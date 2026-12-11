@@ -41,6 +41,13 @@ function App() {
 
   const [deletingId, setDeletingId] = useState('')
   const [authError, setAuthError] = useState('')
+  const [audioUrl, setAudioUrl] = useState('')
+  const [audioTitle, setAudioTitle] = useState('')
+  const [audioLabel, setAudioLabel] = useState('')
+  const [audioError, setAudioError] = useState('')
+  const [audioLoadingId, setAudioLoadingId] = useState('')
+  const audioRef = useRef(null)
+  const audioObjectUrlRef = useRef('')
   const googleBtnRef = useRef(null)
 
   function logout() {
@@ -51,6 +58,11 @@ function App() {
     setRecordings([])
     setAnswer('')
     setCitations([])
+    if (audioObjectUrlRef.current) URL.revokeObjectURL(audioObjectUrlRef.current)
+    audioObjectUrlRef.current = ''
+    setAudioUrl('')
+    setAudioTitle('')
+    setAudioLabel('')
   }
 
   async function apiFetch(path, options = {}) {
@@ -206,6 +218,45 @@ function App() {
     }
   }
 
+  async function playCitation(citation) {
+    setAudioError('')
+    setAudioLoadingId(citation.chunk_id)
+    try {
+      // stop current audio before switching
+      if (audioRef.current) {
+        audioRef.current.pause()
+      }
+      const params = new URLSearchParams({
+        start: String(citation.start ?? 0),
+        end: String(citation.end ?? 0),
+      })
+      const res = await apiFetch(`/audio/${encodeURIComponent(citation.recording_id)}?${params.toString()}`)
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        throw new Error(data?.detail || `Could not load audio (${res.status})`)
+      }
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      if (audioObjectUrlRef.current) URL.revokeObjectURL(audioObjectUrlRef.current)
+      audioObjectUrlRef.current = url
+      setAudioUrl(url)
+      setAudioTitle(citation.recording_id)
+      setAudioLabel(`${citation.start_label} - ${citation.end_label}`)
+
+      // Clip is already trimmed on backend; just play it.
+      setTimeout(() => {
+        const el = audioRef.current
+        if (!el) return
+        el.load()
+        el.play().catch(() => {})
+      }, 50)
+    } catch (err) {
+      setAudioError(err.message || 'Could not play audio')
+    } finally {
+      setAudioLoadingId('')
+    }
+  }
+
   if (!token || !user) {
     return (
       <div style={styles.page}>
@@ -237,7 +288,7 @@ function App() {
           <div style={styles.badge}>AI Voice Memory</div>
           <h1 style={styles.title}>VoiceMemory</h1>
           <p style={styles.subtitle}>
-            Upload recordings, transcribe them, and ask questions with timestamped citations.
+            Upload your recordings, then ask questions and get answers with the exact moments they came from.
           </p>
         </div>
         <div style={styles.headerRight}>
@@ -280,7 +331,7 @@ function App() {
               style={styles.input}
             />
 
-            <label style={styles.label}>Recorded at (optional, for date/time filtering)</label>
+            <label style={styles.label}>When was this recorded? (optional)</label>
             <input
               type="datetime-local"
               value={recordedAt}
@@ -295,8 +346,8 @@ function App() {
                 onChange={(e) => setEnableDiarization(e.target.checked)}
               />
               <span>
-                <div style={styles.checkLabel}>Enable speaker diarization</div>
-                <div style={styles.checkHint}>Detects different speakers (Speaker 1/2). Slower on CPU.</div>
+                <div style={styles.checkLabel}>Identify different speakers</div>
+                <div style={styles.checkHint}>Helpful when more than one person is talking. Processing may take longer.</div>
               </span>
             </label>
             <motion.button
@@ -391,15 +442,15 @@ function App() {
             </div>
             <div style={styles.filterRow}>
               <div style={{ flex: 1 }}>
-                <label style={styles.label}>From (date/time)</label>
+                <label style={styles.label}>From</label>
                 <input type="datetime-local" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} style={styles.input} />
               </div>
               <div style={{ flex: 1 }}>
-                <label style={styles.label}>To (date/time)</label>
+                <label style={styles.label}>To</label>
                 <input type="datetime-local" value={dateTo} onChange={(e) => setDateTo(e.target.value)} style={styles.input} />
               </div>
             </div>
-            <div style={styles.checkHint}>If set, retrieval uses only recordings inside this time interval.</div>
+            <div style={styles.checkHint}>Choose a time range to search only recordings from that period.</div>
           </form>
 
           {askError && <p style={styles.error}>{askError}</p>}
@@ -412,6 +463,16 @@ function App() {
               </motion.div>
             )}
           </AnimatePresence>
+
+          {audioUrl && (
+            <div style={styles.playerBox}>
+              <div style={styles.answerLabel}>Audio player</div>
+              <div style={styles.citationTitle}>{audioTitle}</div>
+              <div style={{ ...styles.recordingMeta, marginBottom: 10 }}>Playing from {audioLabel}</div>
+              <audio ref={audioRef} src={audioUrl} controls style={{ width: '100%' }} />
+            </div>
+          )}
+          {audioError && <p style={styles.error}>{audioError}</p>}
 
           <div style={{ marginTop: 20 }}>
             <div style={styles.listHeader}>
@@ -441,6 +502,9 @@ function App() {
                       <div style={styles.recordingMeta}>
                         {c.speakers ? `Speakers: ${c.speakers} • ` : ''}Chunk: {c.chunk_id}
                       </div>
+                      <button onClick={() => playCitation(c)} style={styles.playBtn} disabled={audioLoadingId === c.chunk_id}>
+                        {audioLoadingId === c.chunk_id ? 'Loading...' : 'Play from this moment'}
+                      </button>
                     </motion.div>
                   ))
                 )}
@@ -479,6 +543,8 @@ const styles = {
   primaryBtn: { padding: '12px 16px', borderRadius: 10, border: 'none', background: 'linear-gradient(135deg, #7c8cff, #6a78e8)', color: 'white', fontWeight: 600, cursor: 'pointer' },
   secondaryBtn: { padding: '10px 14px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.14)', background: 'rgba(255,255,255,0.04)', color: '#eef2ff', cursor: 'pointer' },
   deleteBtn: { padding: '8px 10px', borderRadius: 8, border: '1px solid rgba(255,123,123,0.35)', background: 'rgba(255,123,123,0.08)', color: '#ffb0b0', cursor: 'pointer', fontSize: 12, fontWeight: 600 },
+  playBtn: { marginTop: 10, padding: '8px 10px', borderRadius: 8, border: '1px solid rgba(124,140,255,0.35)', background: 'rgba(124,140,255,0.12)', color: '#dbe2ff', cursor: 'pointer', fontSize: 12, fontWeight: 600 },
+  playerBox: { marginTop: 18, padding: 16, borderRadius: 14, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' },
   error: { color: '#ff9b9b', marginTop: 12, marginBottom: 0 },
   successBox: { marginTop: 12, padding: '10px 12px', borderRadius: 10, background: 'rgba(126,224,163,0.1)', border: '1px solid rgba(126,224,163,0.2)', color: '#9fe7ba' },
   listHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, marginTop: 8 },

@@ -87,10 +87,13 @@ def evaluate_mode(questions: list[dict], embedder, collection, user_id: str, mod
     for q in questions:
         chunks = retrieve(q["question"], embedder, collection, user_id=user_id, mode=mode, reranker=reranker, top_k=5)
         hit = is_hit(chunks, q)
-        rr = reciprocal_rank(chunks, q)
-        hits += int(hit)
+        # For "not found" questions, success means retrieval did NOT hit.
+        success = (not hit) if q.get("expected_not_found") else hit
+        rr = 0.0 if q.get("expected_not_found") else reciprocal_rank(chunks, q)
+        hits += int(success)
         rr_total += rr
-        print(f"[{mode}] {q['id']}: hit={hit} rr={rr:.2f}")
+        label = "not_found_ok" if q.get("expected_not_found") else "hit"
+        print(f"[{mode}] {q['id']}: {label}={success} rr={rr:.2f}")
     n = len(questions)
     return {
         "mode": mode,

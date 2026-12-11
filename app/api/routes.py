@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import subprocess
+import tempfile
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.answer.llm import generate_answer
@@ -74,6 +77,68 @@ def auth_google(payload: GoogleAuthRequest):
 @router.get("/auth/me")
 def auth_me(current_user: dict = Depends(get_current_user)):
     return {"user": current_user}
+
+
+@router.get("/audio/{recording_id}")
+def get_audio(
+    recording_id: str,
+    start: float | None = None,
+    end: float | None = None,
+    background_tasks: BackgroundTasks = None,
+    current_user: dict = Depends(get_current_user),
+):
+    """Serve audio for a user's recording. Optional start/end returns a clipped segment."""
+    dirs = get_user_dirs(current_user["id"])
+    raw_dir = dirs["raw"]
+    if not raw_dir.exists():
+        raise HTTPException(status_code=404, detail="Audio not found")
+
+    # Find a matching file by recording_id (stem), ignoring temp diarization files.
+    matches = []
+    for p in raw_dir.glob(f"{recording_id}.*"):
+        if not p.is_file():
+            continue
+        if p.name.endswith(".diarize.wav") or p.name.endswith(".transcribe.mp3"):
+            continue
+        matches.append(p)
+
+    if not matches:
+        raise HTTPException(status_code=404, detail="Audio not found")
+
+    # Prefer original/non-generated formats if multiple exist.
+    matches.sort(key=lambda p: (p.suffix.lower() == ".wav", p.name))
+    source = matches[0]
+
+    # If no clip requested, return full file.
+    if start is None and end is None:
+        return FileResponse(source)
+
+    safe_start = max(0.0, float(start or 0.0))
+    safe_end = float(end) if end is not None else None
+    if safe_end is not None and safe_end <= safe_start:
+        raise HTTPException(status_code=400, detail="Invalid audio range")
+
+    # Create a small clipped mp3 for playback.
+    suffix = ".mp3"
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+        tmp_path = Path(tmp.name)
+
+    cmd = ["ffmpeg", "-y", "-i", str(source), "-ss", str(safe_start)]
+    if safe_end is not None:
+        cmd += ["-to", str(safe_end)]
+    cmd += ["-ac", "1", "-ar", "16000", "-b:a", "96k", str(tmp_path)]
+
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0 or not tmp_path.exists():
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+        raise HTTPException(status_code=500, detail="Failed to create audio clip")
+
+    if background_tasks is not None:
+        background_tasks.add_task(tmp_path.unlink, missing_ok=True)
+    return FileResponse(tmp_path, media_type="audio/mpeg", filename=f"{recording_id}_{int(safe_start)}_{int(safe_end or 0)}.mp3")
 
 
 @router.get("/recordings")
