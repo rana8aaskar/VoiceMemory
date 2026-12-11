@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from app.answer.llm import generate_answer
@@ -45,6 +45,7 @@ class Citation(BaseModel):
     start_label: str
     end_label: str
     chunk_id: str
+    speakers: str | None = None
 
 
 class AskResponse(BaseModel):
@@ -109,7 +110,8 @@ def delete_recording(recording_id: str, current_user: dict = Depends(get_current
 async def upload_audio(
     request: Request,
     file: UploadFile = File(...),
-    language: str | None = None,
+    language: str | None = Form(None),
+    enable_diarization: bool = Form(False),
     current_user: dict = Depends(get_current_user),
 ):
     if not file.filename:
@@ -137,6 +139,7 @@ async def upload_audio(
             collection=request.app.state.collection,
             user_id=current_user["id"],
             language=language,
+            enable_diarization=enable_diarization,
         )
     except Exception as e:
         msg = str(e)
@@ -196,6 +199,7 @@ def ask(payload: AskRequest, request: Request, current_user: dict = Depends(get_
                 start_label=format_timestamp(float(meta.get("start", 0.0))),
                 end_label=format_timestamp(float(meta.get("end", 0.0))),
                 chunk_id=chunk["id"],
+                speakers=meta.get("speakers"),
             )
         )
 

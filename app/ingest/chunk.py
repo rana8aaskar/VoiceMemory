@@ -41,7 +41,24 @@ def make_chunks(transcript: dict, recording_id: str, recorded_ts: int) -> list[d
         if not current:
             return
 
-        text = " ".join(s["text"].strip() for s in current if s.get("text", "").strip()).strip()
+        # Build speaker-aware text (prefix when speaker changes).
+        parts = []
+        last_speaker = None
+        speakers_seen = []
+        for s in current:
+            t = (s.get("text") or "").strip()
+            if not t:
+                continue
+            speaker = s.get("speaker")
+            if speaker and speaker != "Unknown":
+                if speaker not in speakers_seen:
+                    speakers_seen.append(speaker)
+                if speaker != last_speaker:
+                    parts.append(f"{speaker}: {t}")
+                    last_speaker = speaker
+                    continue
+            parts.append(t)
+        text = " ".join(parts).strip()
         if not text:
             current = []
             chunk_start = None
@@ -50,18 +67,19 @@ def make_chunks(transcript: dict, recording_id: str, recorded_ts: int) -> list[d
             return
 
         chunk_index = len(chunks)
-        chunks.append(
-            {
-                "id": f"{recording_id}_chunk_{chunk_index:03d}",
-                "recording_id": recording_id,
-                "chunk_index": chunk_index,
-                "start": round(float(chunk_start), 2),
-                "end": round(float(chunk_end), 2),
-                "text": text,
-                "recorded_ts": int(recorded_ts),  # integer timestamp (useful for date filtering later)
-                "title": recording_id,
-            }
-        )
+        chunk = {
+            "id": f"{recording_id}_chunk_{chunk_index:03d}",
+            "recording_id": recording_id,
+            "chunk_index": chunk_index,
+            "start": round(float(chunk_start), 2),
+            "end": round(float(chunk_end), 2),
+            "text": text,
+            "recorded_ts": int(recorded_ts),  # integer timestamp (useful for date filtering later)
+            "title": recording_id,
+        }
+        if speakers_seen:
+            chunk["speakers"] = ", ".join(speakers_seen)
+        chunks.append(chunk)
 
         if final:
             current = []

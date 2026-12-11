@@ -53,6 +53,8 @@ def index_chunks(chunks: list[dict], embedder: SentenceTransformer, collection) 
             "recorded_ts": int(c["recorded_ts"]),
             "title": c.get("title", c["recording_id"]),
         }
+        if c.get("speakers"):
+            meta["speakers"] = c["speakers"]
         # Preserve user_id (needed for multi-user isolation) and any extra metadata.
         extra = c.get("metadata", {})
         if isinstance(extra, dict):

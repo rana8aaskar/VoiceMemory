@@ -30,6 +30,7 @@ function App() {
 
   const [file, setFile] = useState(null)
   const [language, setLanguage] = useState('')
+  const [enableDiarization, setEnableDiarization] = useState(false)
   const [uploadLoading, setUploadLoading] = useState(false)
   const [uploadError, setUploadError] = useState('')
   const [uploadResult, setUploadResult] = useState(null)
@@ -165,6 +166,7 @@ function App() {
       const formData = new FormData()
       formData.append('file', file)
       if (language.trim()) formData.append('language', language.trim())
+      formData.append('enable_diarization', enableDiarization ? 'true' : 'false')
       const res = await apiFetch('/upload', { method: 'POST', body: formData })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data?.detail || `Upload failed (${res.status})`)
@@ -269,6 +271,18 @@ function App() {
               placeholder="hi, en (leave empty for auto)"
               style={styles.input}
             />
+
+            <label style={styles.checkRow}>
+              <input
+                type="checkbox"
+                checked={enableDiarization}
+                onChange={(e) => setEnableDiarization(e.target.checked)}
+              />
+              <span>
+                <div style={styles.checkLabel}>Enable speaker diarization</div>
+                <div style={styles.checkHint}>Detects different speakers (Speaker 1/2). Slower on CPU.</div>
+              </span>
+            </label>
             <motion.button
               whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.99 }}
@@ -393,7 +407,9 @@ function App() {
                         <span style={styles.timeBadge}>{c.start_label} - {c.end_label}</span>
                       </div>
                       <div style={styles.citationTitle}>{c.recording_id}</div>
-                      <div style={styles.recordingMeta}>Chunk: {c.chunk_id}</div>
+                      <div style={styles.recordingMeta}>
+                        {c.speakers ? `Speakers: ${c.speakers} • ` : ''}Chunk: {c.chunk_id}
+                      </div>
                     </motion.div>
                   ))
                 )}
@@ -426,6 +442,9 @@ const styles = {
   label: { fontSize: 13, color: '#c8d1ea', fontWeight: 500 },
   input: { width: '100%', padding: '12px 14px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.04)', color: '#eef2ff', outline: 'none' },
   fileInput: { color: '#c8d1ea', fontSize: 14 },
+  checkRow: { display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 0', color: '#d7def2', fontSize: 14 },
+  checkLabel: { fontWeight: 600, color: '#eef2ff' },
+  checkHint: { fontSize: 12, color: '#aab3d1', marginTop: 2 },
   primaryBtn: { padding: '12px 16px', borderRadius: 10, border: 'none', background: 'linear-gradient(135deg, #7c8cff, #6a78e8)', color: 'white', fontWeight: 600, cursor: 'pointer' },
   secondaryBtn: { padding: '10px 14px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.14)', background: 'rgba(255,255,255,0.04)', color: '#eef2ff', cursor: 'pointer' },
   deleteBtn: { padding: '8px 10px', borderRadius: 8, border: '1px solid rgba(255,123,123,0.35)', background: 'rgba(255,123,123,0.08)', color: '#ffb0b0', cursor: 'pointer', fontSize: 12, fontWeight: 600 },

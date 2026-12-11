@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from app.index.store import index_chunks
 from app.ingest.chunk import make_chunks
 from app.ingest.convert import convert_for_transcription
+from app.ingest.diarize import assign_speakers_to_segments, diarize_audio
 from app.ingest.transcribe import transcribe_file
 
 
@@ -31,6 +33,7 @@ def ingest_audio_file(
     collection,
     user_id: str,
     language: str | None = None,
+    enable_diarization: bool | None = None,
 ) -> dict:
     """Run the full ingestion pipeline for one audio file (user-scoped)."""
     dirs = get_user_dirs(user_id)
@@ -58,6 +61,43 @@ def ingest_audio_file(
         finally:
             if temp_transcribe_path and temp_transcribe_path.exists():
                 temp_transcribe_path.unlink()
+
+        # 2b) Optional speaker diarization (adds speaker labels to segments)
+        diarization_enabled = (
+            enable_diarization
+            if enable_diarization is not None
+            else os.getenv("ENABLE_DIARIZATION", "false").lower() == "true"
+        )
+        if diarization_enabled:
+            diarize_input = input_path
+            temp_diarize_path = None
+            try:
+                # soundfile/pyannote may not decode mp4/m4a directly on Windows; use wav.
+                if input_path.suffix.lower() not in {".wav", ".flac", ".ogg"}:
+                    temp_diarize_path = dirs["raw"] / f"{recording_id}.diarize.wav"
+                    convert_for_transcription(input_path, temp_diarize_path)
+                    diarize_input = temp_diarize_path
+
+                print("Running speaker diarization...")
+                diarization_segments = diarize_audio(diarize_input)
+                transcript["segments"] = assign_speakers_to_segments(
+                    transcript.get("segments", []),
+                    diarization_segments,
+                )
+                transcript["diarization"] = {
+                    "enabled": True,
+                    "model": os.getenv("PYANNOTE_DIARIZATION_MODEL", "pyannote/speaker-diarization-3.1"),
+                    "num_speakers": len({s.get('speaker') for s in transcript['segments'] if s.get('speaker')}),
+                }
+                print(f"Diarization done. speakers={transcript['diarization']['num_speakers']}")
+            except Exception as e:
+                # Don't fail the whole upload if diarization fails.
+                transcript["diarization"] = {"enabled": True, "error": str(e)}
+                print(f"Diarization skipped/failed: {e}")
+            finally:
+                if temp_diarize_path and temp_diarize_path.exists():
+                    temp_diarize_path.unlink()
+
         transcript_path.write_text(json.dumps(transcript, ensure_ascii=False, indent=2), encoding="utf-8")
 
     # Cleanup temp file if transcript already existed
