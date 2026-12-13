@@ -78,7 +78,7 @@ FastAPI API
 | Reranking | `cross-encoder/ms-marco-MiniLM-L-6-v2` |
 | Diarization | `pyannote/speaker-diarization-3.1` (optional) |
 | Audio processing | FFmpeg |
-| User DB | SQLite (`data/app.db`) |
+| User DB | Postgres (Supabase) with SQLite fallback (`DATA_DIR/app.db`) |
 | Storage | Local filesystem under `data/users/<user_id>/` |
 | Background jobs | In-memory thread job store (demo/local) |
 
@@ -201,6 +201,9 @@ Copy `.env.example` to `.env` and fill in values.
 | Variable | Required | Purpose |
 |---|---|---|
 | `DATA_DIR` | No | Root folder for all persistent data (SQLite, Chroma, user files). Defaults to `./data`. Point at a mounted volume on a server, e.g. `/data`. |
+| `DATABASE_URL` | No | Postgres connection string (Supabase session pooler). Empty = local SQLite. |
+| `SUPABASE_URL` | No | Supabase project URL (for Storage, next step) |
+| `SUPABASE_SERVICE_ROLE_KEY` | No | Supabase secret key, server-side only |
 | `GROQ_API_KEY` | Yes | LLM + Whisper transcription |
 | `GROQ_MODEL` | No | Chat model for answers |
 | `GROQ_WHISPER_MODEL` | No | Whisper model |
@@ -244,6 +247,23 @@ DATA_DIR=/data
 ```
 
 This is what makes the app deployable on a host with a mounted volume. Cloud storage (Supabase Storage + Postgres/pgvector) is the next step and will slot in behind the same config module.
+
+### Users: Postgres or SQLite
+
+`app/db.py` picks the backend at runtime:
+
+| `DATABASE_URL` | Backend |
+|---|---|
+| set | Supabase Postgres (table `app_users`) |
+| empty | local SQLite (`DATA_DIR/app.db`) |
+
+Check which one is active:
+
+```powershell
+python -m app.db
+```
+
+On Postgres, `init_db()` also enables **RLS** on `app_users` so Supabase's `anon` / `authenticated` roles cannot read it. The backend connects as the table owner, which bypasses RLS.
 
 ---
 

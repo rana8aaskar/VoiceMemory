@@ -40,6 +40,13 @@ CHUNKS_DIR = DATA_DIR / "chunks"
 EMBEDDING_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 COLLECTION_NAME = "segments"
 
+# --- Cloud services (optional) ---
+# DATABASE_URL: Postgres connection string (Supabase session pooler).
+# When empty, the app falls back to local SQLite at DB_PATH.
+DATABASE_URL = (os.getenv("DATABASE_URL") or "").strip() or None
+SUPABASE_URL = (os.getenv("SUPABASE_URL") or "").strip() or None
+SUPABASE_SERVICE_ROLE_KEY = (os.getenv("SUPABASE_SERVICE_ROLE_KEY") or "").strip() or None
+
 
 def user_dirs(user_id: str) -> dict[str, Path]:
     """Per-user storage folders for audio, transcripts, and chunks."""
