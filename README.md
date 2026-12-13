@@ -42,10 +42,10 @@ FastAPI API
     |      -> optional pyannote diarization
     |      -> chunk transcript
     |      -> sentence-transformers embeddings
-    |      -> ChromaDB index (metadata: user_id, timestamps, speakers)
+    |      -> pgvector index in Postgres (user_id, timestamps, speakers)
     |
     +--> Ask
-           -> hybrid retrieval (Chroma vector search + BM25 + RRF)
+           -> hybrid retrieval (pgvector vector search + BM25 + RRF)
            -> optional cross-encoder rerank
            -> Groq LLM grounded answer
            -> citations + audio clip range
@@ -73,7 +73,7 @@ FastAPI API
 | Speech-to-text | Groq Whisper (`whisper-large-v3-turbo`) |
 | Answer LLM | Groq chat model (`GROQ_MODEL`) |
 | Embeddings | `sentence-transformers/all-MiniLM-L6-v2` |
-| Vector DB | ChromaDB (local persistent) |
+| Vector DB | Postgres + `pgvector` (Supabase), ChromaDB as local fallback |
 | Retrieval | Vector search + BM25 + RRF |
 | Reranking | `cross-encoder/ms-marco-MiniLM-L-6-v2` |
 | Diarization | `pyannote/speaker-diarization-3.1` (optional) |
@@ -98,7 +98,7 @@ FastAPI API
 ### Accounts and privacy
 - Google sign-in (any Google account)
 - App JWT session
-- Per-user files and Chroma metadata (`user_id`)
+- Per-user files, and `user_id` scoping in Postgres (users + chunk vectors)
 - All user data endpoints require auth
 - Public demo is read-only and uses `DEMO_USER_ID`
 
@@ -150,7 +150,9 @@ voicememory/
       google.py       # Google ID token verification
       security.py     # JWT create/decode
     index/
-      store.py        # Chroma indexing + query helpers
+      store.py        # vector store factory + chunk indexing
+      pgvector.py     # pgvector-backed store (Postgres)
+      reindex.py      # rebuild vectors from chunk JSON
     ingest/
       chunk.py        # transcript chunking
       convert.py      # FFmpeg audio conversion
@@ -171,8 +173,6 @@ voicememory/
   ui/
     src/App.jsx       # main React UI
   data/
-    app.db            # SQLite users
-    chroma/           # Chroma persistence
     users/<user_id>/
       raw/
       transcripts/
@@ -232,8 +232,8 @@ All persistent state lives under a single root, `DATA_DIR` (default `./data`):
 
 ```text
 $DATA_DIR/
-  app.db                  # SQLite user store
-  chroma/                 # ChromaDB vector index
+  app.db                  # SQLite fallback (used when DATABASE_URL is empty)
+  chroma/                 # Chroma fallback (used when DATABASE_URL is empty)
   users/<user_id>/
     raw/                  # original audio
     transcripts/          # timestamped JSON
@@ -246,16 +246,16 @@ Every path in the backend derives from `app/config.py`, so relocating storage is
 DATA_DIR=/data
 ```
 
-This is what makes the app deployable on a host with a mounted volume. Cloud storage (Supabase Storage + Postgres/pgvector) is the next step and will slot in behind the same config module.
+This is what makes the app deployable on a host with a mounted volume. Files still live under `DATA_DIR`; users and vectors live in Supabase Postgres. Moving audio itself to Supabase Storage is step 2C.
 
-### Users: Postgres or SQLite
+### Users and vectors: Postgres or local
 
-`app/db.py` picks the backend at runtime:
+`app/db.py` and `app/index/store.py` pick the backend at runtime:
 
-| `DATABASE_URL` | Backend |
-|---|---|
-| set | Supabase Postgres (table `app_users`) |
-| empty | local SQLite (`DATA_DIR/app.db`) |
+| `DATABASE_URL` | Users | Vectors |
+|---|---|---|
+| set | Supabase Postgres, table `app_users` | Supabase Postgres + pgvector, table `chunks` |
+| empty | local SQLite (`DATA_DIR/app.db`) | local ChromaDB (`DATA_DIR/chroma`) |
 
 Check which one is active:
 
@@ -263,7 +263,15 @@ Check which one is active:
 python -m app.db
 ```
 
-On Postgres, `init_db()` also enables **RLS** on `app_users` so Supabase's `anon` / `authenticated` roles cannot read it. The backend connects as the table owner, which bypasses RLS.
+Rebuild vectors from the saved chunk JSON (after switching backends, or to repair an index):
+
+```powershell
+python -m app.index.reindex
+```
+
+On Postgres, `init_db()` enables **RLS** on `app_users`, and the vector store enables it on `chunks`, so Supabase's `anon` / `authenticated` roles cannot read either table. The backend connects as the table owner, which bypasses RLS.
+
+Chunk rows use a **composite key `(user_id, id)`**, so two users with identically named recordings cannot overwrite each other's vectors.
 
 ---
 
@@ -276,7 +284,7 @@ cd E:\voicememory
 python -m venv .venv
 .\.venv\Scripts\activate
 
-pip install fastapi "uvicorn[standard]" python-multipart python-dotenv pydantic chromadb sentence-transformers groq google-auth pyjwt rank-bm25
+pip install fastapi "uvicorn[standard]" python-multipart python-dotenv pydantic "psycopg[binary]" chromadb sentence-transformers groq google-auth pyjwt rank-bm25
 
 # Optional: speaker diarization
 pip install pyannote.audio torch torchaudio soundfile
@@ -477,7 +485,7 @@ Implemented:
 Not production-grade yet:
 - Rate limiting is per-process/in-memory
 - Background jobs are in-memory and lost on restart
-- Local filesystem/Chroma storage is not distributed
+- Audio/transcript files still live on local disk (`DATA_DIR`); only users and vectors are in Postgres
 - No audit logging/monitoring
 - No automated tests/CI yet
 
@@ -513,6 +521,10 @@ Privacy note:
 - [x] Public read-only demo
 - [x] Basic security guardrails
 - [x] README + evaluation results
+- [x] `DATA_DIR` configurable storage
+- [x] Users in Supabase Postgres (RLS enabled)
+- [x] Vectors in Postgres + pgvector
+- [ ] Audio files in Supabase Storage (step 2C)
 - [ ] Automated tests + CI
 - [ ] Docker + HF Spaces deployment
 - [ ] Visual step progress bar + elapsed time

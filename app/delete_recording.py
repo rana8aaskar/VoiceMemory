@@ -9,9 +9,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import chromadb
-
-from app.config import CHROMA_DIR, COLLECTION_NAME, user_dirs
+from app.config import user_dirs
+from app.index.store import get_store
 
 
 def delete_files_for_recording(recording_id: str, user_id: str) -> list[Path]:
@@ -37,20 +36,16 @@ def delete_files_for_recording(recording_id: str, user_id: str) -> list[Path]:
     return deleted
 
 
-def delete_from_chroma(recording_id: str, user_id: str) -> int:
-    """Delete vectors for a recording_id from Chroma for one user."""
-    if not CHROMA_DIR.exists():
-        return 0
-
-    client = chromadb.PersistentClient(path=str(CHROMA_DIR))
-    collection = client.get_or_create_collection(name=COLLECTION_NAME)
+def delete_vectors(recording_id: str, user_id: str) -> int:
+    """Delete vectors for a recording_id for one user."""
+    store = get_store()
 
     where = {"$and": [{"recording_id": recording_id}, {"user_id": user_id}]}
-    existing = collection.get(where=where, include=[])
+    existing = store.get(where=where, include=[])
     ids = existing.get("ids", [])
 
     if ids:
-        collection.delete(where=where)
+        store.delete(where=where)
     return len(ids)
 
 
@@ -77,7 +72,7 @@ def main() -> None:
         else:
             print("No matching files found.")
 
-        deleted_count = delete_from_chroma(recording_id, user_id)
+        deleted_count = delete_vectors(recording_id, user_id)
         print(f"Deleted from Chroma: {deleted_count} vector(s)")
 
     print("\nDone.")

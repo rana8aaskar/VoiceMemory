@@ -7,22 +7,20 @@ Usage:
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
-import chromadb
 from sentence_transformers import SentenceTransformer
 
 from app.answer.llm import generate_answer
 from app.answer.prompt import build_messages, format_timestamp
-from app.config import CHROMA_DIR, COLLECTION_NAME, EMBEDDING_MODEL_NAME
+from app.config import EMBEDDING_MODEL_NAME
+from app.index.store import get_store
 from app.retrieve.hybrid import hybrid_search
 from app.retrieve.rerank import get_reranker, rerank_chunks
 
 
 def retrieve(question: str, n_results: int = 5, use_rerank: bool = True) -> list[dict]:
     """Retrieve top matching chunks using hybrid search + optional reranking."""
-    client = chromadb.PersistentClient(path=str(CHROMA_DIR))
-    collection = client.get_or_create_collection(name=COLLECTION_NAME)
+    collection = get_store()
     embedder = SentenceTransformer(EMBEDDING_MODEL_NAME)
 
     candidate_k = max(n_results * 4, 20)

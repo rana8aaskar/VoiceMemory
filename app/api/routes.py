@@ -14,7 +14,7 @@ from app.auth.db import upsert_google_user
 from app.auth.deps import get_current_user
 from app.auth.google import verify_google_id_token
 from app.auth.security import create_access_token
-from app.delete_recording import delete_files_for_recording, delete_from_chroma
+from app.delete_recording import delete_files_for_recording, delete_vectors
 from app.ingest.pipeline import get_user_dirs, ingest_audio_file
 from app.retrieve.hybrid import hybrid_search
 from app.retrieve.rerank import rerank_chunks
@@ -196,7 +196,7 @@ def list_recordings(request: Request, current_user: dict = Depends(get_current_u
 @router.delete("/recordings/{recording_id}")
 def delete_recording(recording_id: str, current_user: dict = Depends(get_current_user)):
     deleted_files = delete_files_for_recording(recording_id, current_user["id"])
-    deleted_vectors = delete_from_chroma(recording_id, current_user["id"])
+    deleted_vectors = delete_vectors(recording_id, current_user["id"])
     return {
         "status": "ok",
         "recording_id": recording_id,

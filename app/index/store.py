@@ -9,12 +9,10 @@ Step 4/5 goal:
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
-import chromadb
 from sentence_transformers import SentenceTransformer
 
-from app.config import CHROMA_DIR, CHUNKS_DIR, COLLECTION_NAME, EMBEDDING_MODEL_NAME
+from app.config import CHROMA_DIR, CHUNKS_DIR, COLLECTION_NAME, DATABASE_URL, EMBEDDING_MODEL_NAME
 
 
 def load_all_chunks() -> list[dict]:
@@ -26,8 +24,36 @@ def load_all_chunks() -> list[dict]:
 
 
 def get_collection():
+    # Imported lazily so Chroma is only needed when there is no DATABASE_URL.
+    import chromadb
+
     client = chromadb.PersistentClient(path=str(CHROMA_DIR))
     return client.get_or_create_collection(name=COLLECTION_NAME)
+
+
+def get_store():
+    """Active vector store: pgvector when DATABASE_URL is set, else local Chroma."""
+    if DATABASE_URL:
+        from app.index.pgvector import PgVectorStore
+
+        return PgVectorStore()
+    return get_collection()
+
+
+def _chunks_user_id(chunks: list[dict]) -> str | None:
+    for c in chunks:
+        user_id = (c.get("metadata") or {}).get("user_id") or c.get("user_id")
+        if user_id:
+            return user_id
+    return None
+
+
+def _delete_ids(store, ids: list[str], where: dict | None = None) -> None:
+    """Delete by id. Postgres also needs the user scope; Chroma forbids combining."""
+    if getattr(store, "name", "") == "pgvector":
+        store.delete(ids=ids, where=where)
+    else:
+        store.delete(ids=ids)
 
 
 def index_chunks(chunks: list[dict], embedder: SentenceTransformer, collection) -> None:
@@ -64,10 +90,13 @@ def index_chunks(chunks: list[dict], embedder: SentenceTransformer, collection) 
     embeddings = embedder.encode(texts, show_progress_bar=True).tolist()
 
     # For a simple rebuild during learning, delete existing IDs then add fresh ones.
-    existing = collection.get(ids=ids)
+    # Scope by user_id: chunk ids are only unique per user.
+    user_id = _chunks_user_id(chunks)
+    where = {"user_id": user_id} if user_id else None
+    existing = collection.get(ids=ids, where=where)
     existing_ids = existing.get("ids", [])
     if existing_ids:
-        collection.delete(ids=existing_ids)
+        _delete_ids(collection, existing_ids, where=where)
 
     collection.add(
         ids=ids,
@@ -75,7 +104,7 @@ def index_chunks(chunks: list[dict], embedder: SentenceTransformer, collection) 
         embeddings=embeddings,
         metadatas=metadatas,
     )
-    print(f"Indexed {len(ids)} chunks into Chroma collection '{COLLECTION_NAME}'.")
+    print(f"Indexed {len(ids)} chunks into {getattr(collection, 'name', 'vector store')}.")
 
 
 def query_chunks(question: str, embedder: SentenceTransformer, collection, n_results: int = 5) -> None:

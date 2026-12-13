@@ -3,14 +3,14 @@ from __future__ import annotations
 import os
 from contextlib import asynccontextmanager
 
-import chromadb
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sentence_transformers import SentenceTransformer
 
 from app.api.routes import router
-from app.config import CHROMA_DIR, COLLECTION_NAME, DATA_DIR, EMBEDDING_MODEL_NAME, ensure_data_dirs
+from app.config import DATA_DIR, EMBEDDING_MODEL_NAME, ensure_data_dirs
+from app.index.store import get_store
 from app.retrieve.rerank import get_reranker
 
 
@@ -23,9 +23,9 @@ async def lifespan(app: FastAPI):
     print("Loading embedding model...")
     app.state.embedder = SentenceTransformer(EMBEDDING_MODEL_NAME)
 
-    print("Opening ChromaDB...")
-    client = chromadb.PersistentClient(path=str(CHROMA_DIR))
-    app.state.collection = client.get_or_create_collection(name=COLLECTION_NAME)
+    print("Opening vector store...")
+    app.state.collection = get_store()
+    print(f"Vector store: {getattr(app.state.collection, 'name', 'chroma')}")
 
     print("Loading reranker model...")
     app.state.reranker = get_reranker()

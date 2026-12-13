@@ -21,10 +21,10 @@ import json
 import sys
 from pathlib import Path
 
-import chromadb
 from sentence_transformers import SentenceTransformer
 
-from app.config import CHROMA_DIR, COLLECTION_NAME, EMBEDDING_MODEL_NAME
+from app.config import EMBEDDING_MODEL_NAME
+from app.index.store import get_store
 from app.retrieve.hybrid import hybrid_search
 from app.retrieve.rerank import get_reranker, rerank_chunks
 
@@ -129,8 +129,8 @@ def main() -> None:
 
     print(f"Loading embedding model: {EMBEDDING_MODEL_NAME}")
     embedder = SentenceTransformer(EMBEDDING_MODEL_NAME)
-    client = chromadb.PersistentClient(path=str(CHROMA_DIR))
-    collection = client.get_or_create_collection(name=COLLECTION_NAME)
+    store = get_store()
+    print(f"Vector store: {getattr(store, 'name', 'chroma')}")
 
     print("Loading reranker...")
     reranker = get_reranker()
@@ -139,7 +139,7 @@ def main() -> None:
     results = []
     for mode in modes:
         print(f"\n=== Evaluating: {mode} ===")
-        results.append(evaluate_mode(questions, embedder, collection, user_id, mode, reranker=reranker))
+        results.append(evaluate_mode(questions, embedder, store, user_id, mode, reranker=reranker))
 
     print("\n=== Summary ===")
     print(f"{'Mode':<15} {'Hit Rate':<10} {'MRR':<10}")

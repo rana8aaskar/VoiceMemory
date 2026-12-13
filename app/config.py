@@ -38,6 +38,7 @@ TRANSCRIPTS_DIR = DATA_DIR / "transcripts"
 CHUNKS_DIR = DATA_DIR / "chunks"
 
 EMBEDDING_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
+EMBEDDING_DIM = 384  # all-MiniLM-L6-v2 output size
 COLLECTION_NAME = "segments"
 
 # --- Cloud services (optional) ---
