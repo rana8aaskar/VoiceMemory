@@ -15,12 +15,10 @@ from pathlib import Path
 from dotenv import load_dotenv
 from groq import Groq
 
+from app.config import RAW_DIR, TRANSCRIPTS_DIR
+
 
 load_dotenv()
-
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-RAW_DIR = PROJECT_ROOT / "data" / "raw"
-TRANSCRIPTS_DIR = PROJECT_ROOT / "data" / "transcripts"
 
 GROQ_WHISPER_MODEL = os.getenv("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo")
 # Optional hint: "hi", "en", etc. Leave empty for auto-detect.

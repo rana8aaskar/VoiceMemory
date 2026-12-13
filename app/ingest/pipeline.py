@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 
+from app.config import user_dirs as _user_dirs
 from app.index.store import index_chunks
 from app.ingest.chunk import make_chunks
 from app.ingest.convert import convert_for_transcription
@@ -13,18 +14,8 @@ from app.ingest.diarize import assign_speakers_to_segments, diarize_audio
 from app.ingest.transcribe import transcribe_file
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DATA_DIR = PROJECT_ROOT / "data"
-
-
 def get_user_dirs(user_id: str) -> dict[str, Path]:
-    base = DATA_DIR / "users" / user_id
-    return {
-        "base": base,
-        "raw": base / "raw",
-        "transcripts": base / "transcripts",
-        "chunks": base / "chunks",
-    }
+    return _user_dirs(user_id)
 
 
 def ingest_audio_file(

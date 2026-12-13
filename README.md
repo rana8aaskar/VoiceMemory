@@ -200,6 +200,7 @@ Copy `.env.example` to `.env` and fill in values.
 
 | Variable | Required | Purpose |
 |---|---|---|
+| `DATA_DIR` | No | Root folder for all persistent data (SQLite, Chroma, user files). Defaults to `./data`. Point at a mounted volume on a server, e.g. `/data`. |
 | `GROQ_API_KEY` | Yes | LLM + Whisper transcription |
 | `GROQ_MODEL` | No | Chat model for answers |
 | `GROQ_WHISPER_MODEL` | No | Whisper model |
@@ -219,6 +220,30 @@ VITE_GOOGLE_CLIENT_ID=your_google_client_id.apps.googleusercontent.com
 ```
 
 > Never commit `.env` or `ui/.env`.
+
+---
+
+## Storage layout
+
+All persistent state lives under a single root, `DATA_DIR` (default `./data`):
+
+```text
+$DATA_DIR/
+  app.db                  # SQLite user store
+  chroma/                 # ChromaDB vector index
+  users/<user_id>/
+    raw/                  # original audio
+    transcripts/          # timestamped JSON
+    chunks/               # chunk JSON for retrieval
+```
+
+Every path in the backend derives from `app/config.py`, so relocating storage is a one-line env change:
+
+```env
+DATA_DIR=/data
+```
+
+This is what makes the app deployable on a host with a mounted volume. Cloud storage (Supabase Storage + Postgres/pgvector) is the next step and will slot in behind the same config module.
 
 ---
 

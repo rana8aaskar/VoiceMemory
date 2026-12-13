@@ -11,10 +11,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-TRANSCRIPTS_DIR = PROJECT_ROOT / "data" / "transcripts"
-CHUNKS_DIR = PROJECT_ROOT / "data" / "chunks"
+from app.config import CHUNKS_DIR, TRANSCRIPTS_DIR
 
 TARGET_SECONDS = 45      # aim for ~45s chunks
 MAX_SECONDS = 60         # don't let a chunk grow much beyond this

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 import chromadb
 from dotenv import load_dotenv
@@ -11,17 +10,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from sentence_transformers import SentenceTransformer
 
 from app.api.routes import router
+from app.config import CHROMA_DIR, COLLECTION_NAME, DATA_DIR, EMBEDDING_MODEL_NAME, ensure_data_dirs
 from app.retrieve.rerank import get_reranker
-
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-CHROMA_DIR = PROJECT_ROOT / "data" / "chroma"
-EMBEDDING_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
-COLLECTION_NAME = "segments"
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    ensure_data_dirs()
+    print(f"Using DATA_DIR: {DATA_DIR}")
+
     # Load heavy resources once at startup (not per request).
     print("Loading embedding model...")
     app.state.embedder = SentenceTransformer(EMBEDDING_MODEL_NAME)

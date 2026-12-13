@@ -24,15 +24,13 @@ from pathlib import Path
 import chromadb
 from sentence_transformers import SentenceTransformer
 
+from app.config import CHROMA_DIR, COLLECTION_NAME, EMBEDDING_MODEL_NAME
 from app.retrieve.hybrid import hybrid_search
 from app.retrieve.rerank import get_reranker, rerank_chunks
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-CHROMA_DIR = PROJECT_ROOT / "data" / "chroma"
 QUESTIONS_PATH = PROJECT_ROOT / "eval" / "questions.json"
-EMBEDDING_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
-COLLECTION_NAME = "segments"
 
 
 def load_questions(path: Path | None = None) -> list[dict]:

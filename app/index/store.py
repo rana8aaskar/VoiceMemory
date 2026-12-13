@@ -14,14 +14,7 @@ from pathlib import Path
 import chromadb
 from sentence_transformers import SentenceTransformer
 
-
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-CHUNKS_DIR = PROJECT_ROOT / "data" / "chunks"
-CHROMA_DIR = PROJECT_ROOT / "data" / "chroma"
-
-# Small, fast local embedding model (good CPU default for this project).
-EMBEDDING_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
-COLLECTION_NAME = "segments"
+from app.config import CHROMA_DIR, CHUNKS_DIR, COLLECTION_NAME, EMBEDDING_MODEL_NAME
 
 
 def load_all_chunks() -> list[dict]:

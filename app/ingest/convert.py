@@ -11,10 +11,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-
-# Project root = voicememory/ (two levels up from app/ingest/convert.py)
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-RAW_DIR = PROJECT_ROOT / "data" / "raw"
+from app.config import RAW_DIR
 
 # Audio extensions we want to convert. (We skip .wav outputs.)
 INPUT_EXTENSIONS = {".mp4", ".m4a", ".mp3", ".ogg", ".flac", ".wav_input"}

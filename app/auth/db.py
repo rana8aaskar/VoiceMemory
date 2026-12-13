@@ -4,11 +4,8 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import datetime, timezone
-from pathlib import Path
 
-
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DB_PATH = PROJECT_ROOT / "data" / "app.db"
+from app.config import DB_PATH
 
 
 def get_conn() -> sqlite3.Connection:

@@ -11,26 +11,13 @@ from pathlib import Path
 
 import chromadb
 
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = PROJECT_ROOT / "data"
-CHROMA_DIR = PROJECT_ROOT / "data" / "chroma"
-COLLECTION_NAME = "segments"
-
-
-def _user_dirs(user_id: str) -> dict[str, Path]:
-    base = DATA_DIR / "users" / user_id
-    return {
-        "raw": base / "raw",
-        "transcripts": base / "transcripts",
-        "chunks": base / "chunks",
-    }
+from app.config import CHROMA_DIR, COLLECTION_NAME, user_dirs
 
 
 def delete_files_for_recording(recording_id: str, user_id: str) -> list[Path]:
     """Delete raw/transcript/chunk files matching a recording id for one user."""
     deleted: list[Path] = []
-    dirs = _user_dirs(user_id)
+    dirs = user_dirs(user_id)
 
     for p in dirs["raw"].glob(f"{recording_id}.*"):
         if p.is_file():

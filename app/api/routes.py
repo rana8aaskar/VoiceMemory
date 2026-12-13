@@ -24,10 +24,8 @@ import os
 import re
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
 ALLOWED_EXTENSIONS = {".wav", ".mp3", ".m4a", ".mp4", ".ogg", ".flac"}
 MAX_UPLOAD_MB = 50
-
 
 router = APIRouter()
 
