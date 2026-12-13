@@ -3,10 +3,15 @@
 Compares: vector-only vs hybrid vs hybrid+rerank.
 
 Usage:
+  python -m eval.run_eval <user_id> [questions_file]
+
+Examples:
   python -m eval.run_eval <user_id>
+  python -m eval.run_eval <user_id> eval/questions_no_diarization.json
+  python -m eval.run_eval <user_id> eval/questions_diarization.json
 
 Notes:
-- Fill eval/questions.json with real questions from your recordings first.
+- Default questions file is eval/questions.json.
 - gold_keywords are checked against retrieved chunk text (case-insensitive).
 """
 
@@ -30,8 +35,9 @@ EMBEDDING_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 COLLECTION_NAME = "segments"
 
 
-def load_questions() -> list[dict]:
-    return json.loads(QUESTIONS_PATH.read_text(encoding="utf-8"))
+def load_questions(path: Path | None = None) -> list[dict]:
+    questions_path = path or QUESTIONS_PATH
+    return json.loads(questions_path.read_text(encoding="utf-8"))
 
 
 def retrieve(question: str, embedder, collection, user_id: str, mode: str, reranker=None, top_k: int = 5) -> list[dict]:
@@ -105,18 +111,22 @@ def evaluate_mode(questions: list[dict], embedder, collection, user_id: str, mod
 
 def main() -> None:
     if len(sys.argv) < 2:
-        print("Usage: python -m eval.run_eval <user_id>")
+        print("Usage: python -m eval.run_eval <user_id> [questions_file]")
         sys.exit(1)
 
     user_id = sys.argv[1]
-    questions = load_questions()
+    questions_path = Path(sys.argv[2]) if len(sys.argv) >= 3 else QUESTIONS_PATH
+    if not questions_path.is_absolute():
+        questions_path = PROJECT_ROOT / questions_path
+    questions = load_questions(questions_path)
     if not questions:
-        print("No questions found in eval/questions.json")
+        print(f"No questions found in {questions_path}")
         return
+    print(f"Questions file: {questions_path}")
 
     # Guard against placeholder template.
     if any("REPLACE" in q.get("question", "") for q in questions):
-        print("Please replace placeholder questions in eval/questions.json with real questions first.")
+        print(f"Please replace placeholder questions in {questions_path} with real questions first.")
         sys.exit(1)
 
     print(f"Loading embedding model: {EMBEDDING_MODEL_NAME}")

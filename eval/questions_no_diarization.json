@@ -1,0 +1,87 @@
+[
+  {
+    "id": "nd_w23_1",
+    "question": "What did the narrator notice about passersby in spring?",
+    "gold_recording_id": "WhatsApp Audio 2026-12-08 at 19.33.23",
+    "gold_keywords": ["passerby", "quiet"]
+  },
+  {
+    "id": "nd_w23_2",
+    "question": "Where was the narrator leaving for in two hours?",
+    "gold_recording_id": "WhatsApp Audio 2026-12-08 at 19.33.23",
+    "gold_keywords": ["dacha"]
+  },
+  {
+    "id": "nd_w23_3",
+    "question": "What did the pretty girl ask the peddler to buy?",
+    "gold_recording_id": "WhatsApp Audio 2026-12-08 at 19.33.23",
+    "gold_keywords": ["flower"]
+  },
+  {
+    "id": "nd_w23_4",
+    "question": "Which islands or roads were mentioned for the dacha residents?",
+    "gold_recording_id": "WhatsApp Audio 2026-12-08 at 19.33.23",
+    "gold_keywords": ["Islands", "road"]
+  },
+  {
+    "id": "nd_w24_1",
+    "question": "What happened when the narrator reached the city gates?",
+    "gold_recording_id": "WhatsApp Audio 2026-12-08 at 19.33.24",
+    "gold_keywords": ["city gates"]
+  },
+  {
+    "id": "nd_w24_2",
+    "question": "Why did the narrator feel like he was suddenly in Italy?",
+    "gold_recording_id": "WhatsApp Audio 2026-12-08 at 19.33.24",
+    "gold_keywords": ["Italy"]
+  },
+  {
+    "id": "nd_w24_3",
+    "question": "What were people smoking in that scene?",
+    "gold_recording_id": "WhatsApp Audio 2026-12-08 at 19.33.24",
+    "gold_keywords": ["cigar"]
+  },
+  {
+    "id": "nd_w24_4",
+    "question": "Who did the narrator compare the scene to when describing sudden beauty and life?",
+    "gold_recording_id": "WhatsApp Audio 2026-12-08 at 19.33.24",
+    "gold_keywords": ["girl", "smile"]
+  },
+  {
+    "id": "nd_iex_1",
+    "question": "What GDP growth did the IMF project for India in the next two years?",
+    "gold_recording_id": "Earnings-Call-Audio-Recording-Q2FY27-MwM9dOEuWWgS",
+    "gold_keywords": ["IMF", "7%"]
+  },
+  {
+    "id": "nd_iex_2",
+    "question": "How much did power demand grow in the first half of FY27?",
+    "gold_recording_id": "Earnings-Call-Audio-Recording-Q2FY27-MwM9dOEuWWgS",
+    "gold_keywords": ["10.2%", "897 billion"]
+  },
+  {
+    "id": "nd_iex_3",
+    "question": "What was Q2 electricity demand and the peak demand figure?",
+    "gold_recording_id": "Earnings-Call-Audio-Recording-Q2FY27-MwM9dOEuWWgS",
+    "gold_keywords": ["502 billion", "271 GW"]
+  },
+  {
+    "id": "nd_iex_4",
+    "question": "How much did average dam prices rise year on year?",
+    "gold_recording_id": "Earnings-Call-Audio-Recording-Q2FY27-MwM9dOEuWWgS",
+    "gold_keywords": ["dam prices", "46%"]
+  },
+  {
+    "id": "nd_iex_5",
+    "question": "What opportunity did battery storage systems get from solar price arbitrage?",
+    "gold_recording_id": "Earnings-Call-Audio-Recording-Q2FY27-MwM9dOEuWWgS",
+    "gold_keywords": ["battery storage", "arbitrage"]
+  },
+  {
+    "id": "nd_absent_1",
+    "question": "What did the recordings say about Bitcoin prices?",
+    "gold_recording_id": "",
+    "gold_keywords": ["bitcoin"],
+    "expected_not_found": true
+  }
+]

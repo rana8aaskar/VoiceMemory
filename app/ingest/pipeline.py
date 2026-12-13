@@ -35,14 +35,22 @@ def ingest_audio_file(
     language: str | None = None,
     enable_diarization: bool | None = None,
     recorded_at: str | None = None,
+    progress_cb=None,
 ) -> dict:
     """Run the full ingestion pipeline for one audio file (user-scoped)."""
+    def report(stage: str, detail: str = ""):
+        if progress_cb:
+            try:
+                progress_cb(stage, detail)
+            except Exception:
+                pass
     dirs = get_user_dirs(user_id)
     for key in ("raw", "transcripts", "chunks"):
         dirs[key].mkdir(parents=True, exist_ok=True)
 
     recording_id = input_path.stem
 
+    report("preparing", "Preparing audio...")
     # 1) Create a small compressed copy for Groq transcription (avoids 25MB upload limit).
     transcribe_path = input_path
     temp_transcribe_path = None
@@ -53,6 +61,7 @@ def ingest_audio_file(
         transcribe_path = temp_transcribe_path
 
     # 2) Transcribe (or reuse existing transcript)
+    report("transcribing", "Transcribing audio (this can take a while for long files)...")
     transcript_path = dirs["transcripts"] / f"{recording_id}.json"
     if transcript_path.exists():
         transcript = json.loads(transcript_path.read_text(encoding="utf-8"))
@@ -79,6 +88,7 @@ def ingest_audio_file(
                     convert_for_transcription(input_path, temp_diarize_path)
                     diarize_input = temp_diarize_path
 
+                report("diarizing", "Detecting speakers (can be slow on long audio)...")
                 print("Running speaker diarization...")
                 diarization_segments = diarize_audio(diarize_input)
                 transcript["segments"] = assign_speakers_to_segments(
@@ -106,6 +116,7 @@ def ingest_audio_file(
         temp_transcribe_path.unlink()
 
     # 3) Chunk
+    report("chunking", "Creating chunks...")
     recorded_ts = int(input_path.stat().st_mtime)
     recorded_at_value = (recorded_at or "").strip() or None
     chunks = make_chunks(transcript, recording_id=recording_id, recorded_ts=recorded_ts)
@@ -119,6 +130,7 @@ def ingest_audio_file(
     chunks_path.write_text(json.dumps(chunks, ensure_ascii=False, indent=2), encoding="utf-8")
 
     # 4) Index into Chroma
+    report("indexing", "Indexing chunks for search...")
     index_chunks(chunks, embedder, collection)
 
     return {

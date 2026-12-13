@@ -1,0 +1,56 @@
+[
+  {
+    "id": "diar_ship_1",
+    "question": "How much did ShipRocket revenue grow this quarter?",
+    "gold_recording_id": "10048312",
+    "gold_keywords": ["35%", "revenue"]
+  },
+  {
+    "id": "diar_ship_2",
+    "question": "What was ShipRocket's revenue amount and adjusted EBITDA?",
+    "gold_recording_id": "10048312",
+    "gold_keywords": ["670 crores", "14 crores"]
+  },
+  {
+    "id": "diar_ship_3",
+    "question": "What was core revenue and its adjusted EBITDA margin?",
+    "gold_recording_id": "10048312",
+    "gold_keywords": ["415 crores", "12.8%"]
+  },
+  {
+    "id": "diar_ship_4",
+    "question": "How fast did the emerging segment revenue grow?",
+    "gold_recording_id": "10048312",
+    "gold_keywords": ["2.10 crores", "61%"]
+  },
+  {
+    "id": "diar_ship_5",
+    "question": "How much cash did ShipRocket generate from operations in the first half?",
+    "gold_recording_id": "10048312",
+    "gold_keywords": ["65 crores", "2.3 times"]
+  },
+  {
+    "id": "diar_ship_6",
+    "question": "What were the trailing-twelve-month transactions, GMV and active merchants?",
+    "gold_recording_id": "10048312",
+    "gold_keywords": ["33 million", "37,400 crores", "2,36,000"]
+  },
+  {
+    "id": "diar_ship_7",
+    "question": "What does ShipRocket provide merchants after discovery and payments?",
+    "gold_recording_id": "10048312",
+    "gold_keywords": ["shipping", "returns"]
+  },
+  {
+    "id": "diar_ship_8",
+    "question": "Who said 'Good evening and welcome to the call' on the ShipRocket earnings call?",
+    "gold_recording_id": "10048312",
+    "gold_keywords": ["Speaker 2", "welcome"]
+  },
+  {
+    "id": "diar_ship_9",
+    "question": "Which two growth segments does ShipRocket discuss as core and emerging?",
+    "gold_recording_id": "10048312",
+    "gold_keywords": ["Core", "emerging"]
+  }
+]

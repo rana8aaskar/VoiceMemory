@@ -5,6 +5,7 @@ const API_BASE = 'http://127.0.0.1:8000'
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
 const TOKEN_KEY = 'vm_token'
 const USER_KEY = 'vm_user'
+const IS_DEMO = window.location.pathname.startsWith('/demo') || new URLSearchParams(window.location.search).get('demo') === '1'
 
 const fadeUp = {
   hidden: { opacity: 0, y: 16 },
@@ -77,11 +78,11 @@ function App() {
   }
 
   async function loadRecordings() {
-    if (!token) return
+    if (!IS_DEMO && !token) return
     setRecLoading(true)
     setRecError('')
     try {
-      const res = await apiFetch('/recordings')
+      const res = await apiFetch(IS_DEMO ? '/demo/recordings' : '/recordings')
       if (!res.ok) throw new Error(`Failed to load recordings (${res.status})`)
       const data = await res.json()
       setRecordings(data.recordings || [])
@@ -93,7 +94,7 @@ function App() {
   }
 
   useEffect(() => {
-    if (token) loadRecordings()
+    if (IS_DEMO || token) loadRecordings()
   }, [token])
 
   // Setup Google button when logged out
@@ -156,7 +157,7 @@ function App() {
       const payload = { question, top_k: 5 }
       if (dateFrom) payload.date_from = dateFrom
       if (dateTo) payload.date_to = dateTo
-      const res = await apiFetch('/ask', {
+      const res = await apiFetch(IS_DEMO ? '/demo/ask' : '/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -175,24 +176,51 @@ function App() {
   async function handleUpload(e) {
     e.preventDefault()
     if (!file) {
-      setUploadError('Please choose an audio file first.')
+      setUploadError('Pick an audio file first.')
       return
     }
+
     setUploadLoading(true)
     setUploadError('')
     setUploadResult(null)
+
+    const form = new FormData()
+    form.append('file', file)
+    if (language) form.append('language', language)
+    if (recordedAt) form.append('recorded_at', new Date(recordedAt).toISOString())
+    form.append('enable_diarization', String(enableDiarization))
+
     try {
-      const formData = new FormData()
-      formData.append('file', file)
-      if (language.trim()) formData.append('language', language.trim())
-      if (recordedAt) formData.append('recorded_at', recordedAt)
-      formData.append('enable_diarization', enableDiarization ? 'true' : 'false')
-      const res = await apiFetch('/upload', { method: 'POST', body: formData })
+      const res = await apiFetch('/upload', { method: 'POST', body: form })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data?.detail || `Upload failed (${res.status})`)
-      setUploadResult(data)
+
+      if (data.status === 'queued' && data.job_id) {
+        setUploadResult({ status: 'Queued... processing in background.' })
+        const jobId = data.job_id
+        for (let i = 0; i < 600; i++) {
+          await new Promise((r) => setTimeout(r, 2000))
+          const jr = await apiFetch(`/jobs/${encodeURIComponent(jobId)}`)
+          const job = await jr.json().catch(() => ({}))
+          if (!jr.ok) throw new Error(job?.detail || `Job check failed (${jr.status})`)
+          if (job.status === 'running' || job.status === 'queued') {
+            setUploadResult({ status: job.detail || `Processing (${job.stage || 'working'})...` })
+            continue
+          }
+          if (job.status === 'done') {
+            const r0 = job.result || {}
+            setUploadResult({ recording_id: r0.recording_id || data.filename, num_chunks: r0.num_chunks ?? '?' , status: 'Done' })
+            setFile(null)
+            await loadRecordings()
+            return
+          }
+          if (job.status === 'failed') throw new Error(job.error || 'Processing failed')
+        }
+        throw new Error('Processing is taking too long. Refresh recordings in a moment.')
+      }
+
+      setUploadResult({ recording_id: data.recording_id, num_chunks: data.num_chunks, status: 'Done' })
       setFile(null)
-      e.target.reset()
       await loadRecordings()
     } catch (err) {
       setUploadError(err.message || 'Upload failed')
@@ -230,7 +258,8 @@ function App() {
         start: String(citation.start ?? 0),
         end: String(citation.end ?? 0),
       })
-      const res = await apiFetch(`/audio/${encodeURIComponent(citation.recording_id)}?${params.toString()}`)
+      const audioBase = IS_DEMO ? '/demo/audio' : '/audio'
+      const res = await apiFetch(`${audioBase}/${encodeURIComponent(citation.recording_id)}?${params.toString()}`)
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
         throw new Error(data?.detail || `Could not load audio (${res.status})`)
@@ -257,21 +286,24 @@ function App() {
     }
   }
 
-  if (!token || !user) {
+  if (!IS_DEMO && (!token || !user)) {
     return (
       <div style={styles.page}>
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} style={styles.loginCard}>
-          <div style={styles.badge}>AI Voice Memory</div>
-          <h1 style={{ ...styles.title, marginBottom: 10 }}>VoiceMemory</h1>
-          <p style={styles.subtitle}>Sign in with Google to access your private recordings and ask questions.</p>
-          <div style={{ marginTop: 24, display: 'flex', justifyContent: 'center' }}>
-            <div ref={googleBtnRef} />
+        <div style={styles.loginCard}>
+          <p style={styles.eyebrow}>VoiceMemory</p>
+          <h1 style={styles.title}>Your voice notes, searchable.</h1>
+          <p style={styles.subtitle}>Try the demo with sample recordings, or sign in to use your own private voice memory.</p>
+
+          <div style={{ display: 'grid', gap: 12, marginTop: 18 }}>
+            <a href="/?demo=1" style={styles.demoBtn}>Try demo (no sign-in)</a>
+            <div style={styles.orRow}><span style={styles.orLine} /><span style={styles.orText}>or</span><span style={styles.orLine} /></div>
+            <div style={styles.googleBtnWrap}>
+              <div ref={googleBtnRef} />
+            </div>
           </div>
-          {authError && <p style={{ ...styles.error, textAlign: 'center' }}>{authError}</p>}
-          <p style={{ marginTop: 20, color: '#8b95b5', fontSize: 13, textAlign: 'center' }}>
-            Each user sees only their own recordings.
-          </p>
-        </motion.div>
+
+          {authError && <p style={styles.error}>{authError}</p>}
+        </div>
       </div>
     )
   }
@@ -292,14 +324,28 @@ function App() {
           </p>
         </div>
         <div style={styles.headerRight}>
-          <div style={styles.userCard}>
-            {user.picture && <img src={user.picture} alt="" style={styles.avatar} />}
-            <div style={{ minWidth: 0 }}>
-              <div style={styles.userName}>{user.name || 'User'}</div>
-              <div style={styles.userEmail}>{user.email}</div>
-            </div>
-          </div>
-          <button onClick={logout} style={styles.secondaryBtn}>Sign out</button>
+          {IS_DEMO ? (
+            <>
+              <div style={styles.userCard}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={styles.userName}>Demo mode</div>
+                  <div style={styles.userEmail}>Sample recordings (read-only)</div>
+                </div>
+              </div>
+              <a href="/" style={{ ...styles.secondaryBtn, textDecoration: 'none', display: 'inline-block' }}>Sign in</a>
+            </>
+          ) : (
+            <>
+              <div style={styles.userCard}>
+                {user?.picture && <img src={user.picture} alt="" style={styles.avatar} />}
+                <div style={{ minWidth: 0 }}>
+                  <div style={styles.userName}>{user?.name || 'User'}</div>
+                  <div style={styles.userEmail}>{user?.email || ''}</div>
+                </div>
+              </div>
+              <button onClick={logout} style={styles.secondaryBtn}>Sign out</button>
+            </>
+          )}
         </div>
       </motion.header>
 
@@ -307,8 +353,8 @@ function App() {
         <motion.section variants={fadeUp} initial="hidden" animate="show" style={styles.card}>
           <div style={styles.cardHeader}>
             <div>
-              <h2 style={styles.cardTitle}>Recordings</h2>
-              <p style={styles.cardSub}>Upload audio and manage your indexed sources.</p>
+              <h2 style={styles.cardTitle}>{IS_DEMO ? 'Sample recordings' : 'Recordings'}</h2>
+              <p style={styles.cardSub}>{IS_DEMO ? 'Read-only demo recordings you can ask questions about.' : 'Upload audio and manage your indexed sources.'}</p>
             </div>
             <button onClick={loadRecordings} disabled={recLoading} style={styles.secondaryBtn}>
               {recLoading ? 'Refreshing...' : 'Refresh'}
@@ -365,7 +411,11 @@ function App() {
             {uploadError && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={styles.error}>{uploadError}</motion.p>}
             {uploadResult && (
               <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} style={styles.successBox}>
-                <strong>Indexed:</strong> {uploadResult.recording_id} <span style={{ color: '#b8c2e0' }}>({uploadResult.num_chunks} chunks)</span>
+                {uploadResult.status && uploadResult.status !== 'Done' ? (
+                  <><strong>Status:</strong> {uploadResult.status}</>
+                ) : (
+                  <><strong>Indexed:</strong> {uploadResult.recording_id} <span style={{ color: '#b8c2e0' }}>({uploadResult.num_chunks} chunks)</span></>
+                )}
               </motion.div>
             )}
           </AnimatePresence>
@@ -541,6 +591,10 @@ const styles = {
   checkLabel: { fontWeight: 600, color: '#eef2ff' },
   checkHint: { fontSize: 12, color: '#aab3d1', marginTop: 2 },
   primaryBtn: { padding: '12px 16px', borderRadius: 10, border: 'none', background: 'linear-gradient(135deg, #7c8cff, #6a78e8)', color: 'white', fontWeight: 600, cursor: 'pointer' },
+  demoBtn: { display: 'block', textAlign: 'center', padding: '12px 14px', borderRadius: 10, border: '1px solid rgba(124,140,255,0.35)', background: 'rgba(124,140,255,0.14)', color: '#e8ebff', textDecoration: 'none', fontWeight: 700 },
+  orRow: { display: 'flex', alignItems: 'center', gap: 10, margin: '4px 0' },
+  orLine: { flex: 1, height: 1, background: 'rgba(255,255,255,0.10)' },
+  orText: { color: '#8e97aa', fontSize: 12, textTransform: 'uppercase', letterSpacing: 1 },
   secondaryBtn: { padding: '10px 14px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.14)', background: 'rgba(255,255,255,0.04)', color: '#eef2ff', cursor: 'pointer' },
   deleteBtn: { padding: '8px 10px', borderRadius: 8, border: '1px solid rgba(255,123,123,0.35)', background: 'rgba(255,123,123,0.08)', color: '#ffb0b0', cursor: 'pointer', fontSize: 12, fontWeight: 600 },
   playBtn: { marginTop: 10, padding: '8px 10px', borderRadius: 8, border: '1px solid rgba(124,140,255,0.35)', background: 'rgba(124,140,255,0.12)', color: '#dbe2ff', cursor: 'pointer', fontSize: 12, fontWeight: 600 },
