@@ -48,7 +48,8 @@ def sanitize_filename(name: str) -> str:
     - keeps only [A-Za-z0-9._-], collapses other chars to '_'
     - preserves the extension
     """
-    base = os.path.basename(name or "").strip().replace("\x00", "")
+    raw = (name or "").replace("\\", "/")
+    base = os.path.basename(raw).strip().replace("\x00", "")
     if not base:
         return ""
 
