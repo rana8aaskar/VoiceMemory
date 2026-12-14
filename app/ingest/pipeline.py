@@ -19,6 +19,19 @@ def get_user_dirs(user_id: str) -> dict[str, Path]:
     return _user_dirs(user_id)
 
 
+def is_diarization_enabled(enable_diarization: bool | None = None) -> bool:
+    """Return whether diarization should run.
+
+    ENABLE_DIARIZATION acts as the master switch for hosted deploys:
+    - env false => always off
+    - env true  => caller/UI flag may enable it
+    - when caller passes None, env alone decides
+    """
+    env_enabled = os.getenv("ENABLE_DIARIZATION", "false").lower() == "true"
+    requested = env_enabled if enable_diarization is None else bool(enable_diarization)
+    return env_enabled and requested
+
+
 def ingest_audio_file(
     input_path: Path,
     embedder,
@@ -67,11 +80,7 @@ def ingest_audio_file(
                 temp_transcribe_path.unlink()
 
         # 2b) Optional speaker diarization (adds speaker labels to segments)
-        diarization_enabled = (
-            enable_diarization
-            if enable_diarization is not None
-            else os.getenv("ENABLE_DIARIZATION", "false").lower() == "true"
-        )
+        diarization_enabled = is_diarization_enabled(enable_diarization)
         if diarization_enabled:
             diarize_input = input_path
             temp_diarize_path = None
