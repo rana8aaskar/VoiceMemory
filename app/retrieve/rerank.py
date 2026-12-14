@@ -27,7 +27,8 @@ def rerank_chunks(
     model = reranker
     if model is None:
         # In cloud-backend mode, avoid loading a local cross-encoder by default.
-        if (os.getenv("EMBEDDING_BACKEND") or "local").strip().lower() == "hf":
+        backend = (os.getenv("EMBEDDING_BACKEND") or "local").strip().lower()
+        if backend in {"hf", "openai"}:
             return chunks[:top_k]
         model = get_reranker()
 

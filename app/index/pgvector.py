@@ -137,6 +137,28 @@ class PgVectorStore:
                 )
                 """,
             )
+
+            # If the active embedder changed (e.g. local 384 -> OpenAI 1536),
+            # widen/change the vector column. Existing rows are dropped from the
+            # index because they must be rebuilt with the new embedder anyway.
+            row = execute(
+                conn,
+                """
+                SELECT a.atttypmod
+                FROM pg_attribute a
+                WHERE a.attrelid = %s::regclass
+                  AND a.attname = 'embedding'
+                  AND NOT a.attisdropped
+                """,
+                (TABLE,),
+            ).fetchone()
+            if row is not None and row[0] != EMBEDDING_DIM:
+                print(f"[pgvector] embedding dim changed ({row[0]} -> {EMBEDDING_DIM}); clearing chunks")
+                execute(conn, f"DELETE FROM {TABLE}")
+                execute(conn, f"ALTER TABLE {TABLE} ALTER COLUMN embedding TYPE vector({EMBEDDING_DIM})")
+                execute(conn, f"DROP INDEX IF EXISTS {TABLE}_embedding_idx")
+                conn.commit()
+
             execute(conn, f"CREATE INDEX IF NOT EXISTS {TABLE}_user_id_idx ON {TABLE} (user_id)")
             execute(conn, f"CREATE INDEX IF NOT EXISTS {TABLE}_recording_id_idx ON {TABLE} (recording_id)")
             execute(

@@ -1,7 +1,9 @@
 """Embedding backends.
 
 Default: local sentence-transformers model.
-Optional: Hugging Face Inference API (cloud) when EMBEDDING_BACKEND=hf.
+Optional cloud modes:
+- EMBEDDING_BACKEND=openai -> OpenAI embeddings API (recommended paid cloud option)
+- EMBEDDING_BACKEND=hf -> Hugging Face Inference API (may require credits/PRO)
 
 Cloud mode avoids loading torch/sentence-transformers in the web process, which
 keeps memory low for free hosts.
@@ -14,7 +16,7 @@ from typing import Iterable
 
 import httpx
 
-from app.config import EMBEDDING_MODEL_NAME
+from app.config import EMBEDDING_DIM, EMBEDDING_MODEL_NAME
 
 
 class LocalEmbedder:
@@ -89,8 +91,53 @@ class HFEmbedder:
         return [v / n for v in out]
 
 
+class OpenAIEmbedder:
+    """Embeddings via OpenAI /v1/embeddings (e.g. text-embedding-3-small, 1536 dims)."""
+
+    name = "openai"
+
+    def __init__(self, model_name: str = EMBEDDING_MODEL_NAME):
+        api_key = (os.getenv("OPENAI_API_KEY") or "").strip()
+        if not api_key:
+            raise RuntimeError("OPENAI_API_KEY is required when EMBEDDING_BACKEND=openai")
+        self.model_name = model_name
+        self.url = (os.getenv("OPENAI_EMBEDDINGS_URL") or "https://api.openai.com/v1/embeddings").strip()
+        self.headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+        self._client = httpx.Client(timeout=120.0)
+
+    def encode(self, texts: Iterable[str], show_progress_bar: bool = False):
+        items = list(texts)
+        if not items:
+            return []
+
+        vectors = []
+        batch_size = int(os.getenv("EMBEDDING_BATCH_SIZE") or "64")
+        for i in range(0, len(items), batch_size):
+            batch = items[i : i + batch_size]
+            resp = self._client.post(
+                self.url,
+                headers=self.headers,
+                json={"model": self.model_name, "input": batch},
+            )
+            if resp.status_code != 200:
+                raise RuntimeError(f"OpenAI embedding failed ({resp.status_code}): {resp.text[:500]}")
+            data = resp.json()
+            rows = data.get("data")
+            if not isinstance(rows, list):
+                raise RuntimeError(f"Unexpected OpenAI embedding response: {str(data)[:300]}")
+            ordered = sorted(rows, key=lambda r: r.get("index", 0))
+            for row in ordered:
+                vectors.append([float(x) for x in row["embedding"]])
+        return vectors
+
+
 def get_embedder():
     backend = (os.getenv("EMBEDDING_BACKEND") or "local").strip().lower()
     if backend == "hf":
         return HFEmbedder()
+    if backend == "openai":
+        return OpenAIEmbedder()
     return LocalEmbedder()

@@ -281,14 +281,17 @@ On Postgres, `init_db()` enables **RLS** on `app_users`, and the vector store en
 
 Chunk rows use a **composite key `(user_id, id)`**, so two users with identically named recordings cannot overwrite each other's vectors.
 
-### Embeddings: local or Hugging Face Inference API
+### Embeddings: local, OpenAI, or Hugging Face Inference API
 
 Set `EMBEDDING_BACKEND` to control embeddings:
 
 | `EMBEDDING_BACKEND` | Embeddings | Good for |
 |---|---|---|
 | `local` (default) | `sentence-transformers` loaded in process | local dev / machines with enough RAM |
-| `hf` | Hugging Face Inference API (`HF_TOKEN` required) | free/low-memory deploys (no torch model in app) |
+| `openai` | OpenAI `text-embedding-3-small` (`OPENAI_API_KEY` required) | low-memory deploys; no torch in app |
+| `hf` | Hugging Face Inference API (`HF_TOKEN` required) | only if HF credits/PRO are available |
+
+Important: changing the embedder/model changes the vector dimension (`local` = 384, `openai` = 1536). The `chunks` table must match, and all vectors must be rebuilt.
 
 When switching backends or models, rebuild vectors:
 

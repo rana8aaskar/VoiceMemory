@@ -37,8 +37,13 @@ RAW_DIR = DATA_DIR / "raw"
 TRANSCRIPTS_DIR = DATA_DIR / "transcripts"
 CHUNKS_DIR = DATA_DIR / "chunks"
 
-EMBEDDING_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
-EMBEDDING_DIM = 384  # all-MiniLM-L6-v2 output size
+EMBEDDING_BACKEND = (os.getenv("EMBEDDING_BACKEND") or "local").strip().lower()
+EMBEDDING_MODEL_NAME = (
+    os.getenv("EMBEDDING_MODEL_NAME")
+    or ("text-embedding-3-small" if EMBEDDING_BACKEND == "openai" else "sentence-transformers/all-MiniLM-L6-v2")
+)
+# Vector dimensions must match the active embedder. OpenAI text-embedding-3-* = 1536.
+EMBEDDING_DIM = int(os.getenv("EMBEDDING_DIM") or (1536 if EMBEDDING_BACKEND == "openai" else 384))
 COLLECTION_NAME = "segments"
 
 # --- Cloud services (optional) ---
