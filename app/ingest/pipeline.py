@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 
 from app.config import user_dirs as _user_dirs
+from app.diarization import is_diarization_enabled
 from app.index.store import index_chunks
 from app.ingest.chunk import make_chunks
 from app.ingest.convert import convert_for_transcription
@@ -17,19 +18,6 @@ from app.storage import ensure_local, upload_file
 
 def get_user_dirs(user_id: str) -> dict[str, Path]:
     return _user_dirs(user_id)
-
-
-def is_diarization_enabled(enable_diarization: bool | None = None) -> bool:
-    """Return whether diarization should run.
-
-    ENABLE_DIARIZATION acts as the master switch for hosted deploys:
-    - env false => always off
-    - env true  => caller/UI flag may enable it
-    - when caller passes None, env alone decides
-    """
-    env_enabled = os.getenv("ENABLE_DIARIZATION", "false").lower() == "true"
-    requested = env_enabled if enable_diarization is None else bool(enable_diarization)
-    return env_enabled and requested
 
 
 def ingest_audio_file(

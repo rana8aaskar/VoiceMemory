@@ -1,6 +1,4 @@
-import os
-
-from app.ingest.pipeline import is_diarization_enabled
+from app.diarization import is_diarization_enabled
 
 
 def test_env_false_blocks_ui_true(monkeypatch):
