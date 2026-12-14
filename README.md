@@ -1,11 +1,3 @@
----
-title: VoiceMemory API
-emoji: ???
-colorFrom: blue
-colorTo: indigo
-sdk: docker
-app_port: 7860
----
 # VoiceMemory
 
 VoiceMemory is a voice-memory assistant: upload recordings, transcribe them with timestamps, index them for semantic search, and ask grounded questions with citations that link back to the exact moment in the audio.
