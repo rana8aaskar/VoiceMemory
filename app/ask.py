@@ -8,20 +8,18 @@ from __future__ import annotations
 
 import sys
 
-from sentence_transformers import SentenceTransformer
-
 from app.answer.llm import generate_answer
 from app.answer.prompt import build_messages, format_timestamp
-from app.config import EMBEDDING_MODEL_NAME
+from app.embed import get_embedder
 from app.index.store import get_store
 from app.retrieve.hybrid import hybrid_search
-from app.retrieve.rerank import get_reranker, rerank_chunks
+from app.retrieve.rerank import rerank_chunks
 
 
 def retrieve(question: str, n_results: int = 5, use_rerank: bool = True) -> list[dict]:
     """Retrieve top matching chunks using hybrid search + optional reranking."""
     collection = get_store()
-    embedder = SentenceTransformer(EMBEDDING_MODEL_NAME)
+    embedder = get_embedder()
 
     candidate_k = max(n_results * 4, 20)
     chunks = hybrid_search(
@@ -35,8 +33,7 @@ def retrieve(question: str, n_results: int = 5, use_rerank: bool = True) -> list
     )
 
     if use_rerank and chunks:
-        reranker = get_reranker()
-        chunks = rerank_chunks(question, chunks, top_k=n_results, reranker=reranker)
+        chunks = rerank_chunks(question, chunks, top_k=n_results, reranker=None)
     else:
         chunks = chunks[:n_results]
 

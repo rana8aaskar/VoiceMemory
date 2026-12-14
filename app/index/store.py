@@ -10,8 +10,6 @@ from __future__ import annotations
 
 import json
 
-from sentence_transformers import SentenceTransformer
-
 from app.config import CHROMA_DIR, CHUNKS_DIR, COLLECTION_NAME, DATABASE_URL, EMBEDDING_MODEL_NAME
 
 
@@ -56,7 +54,7 @@ def _delete_ids(store, ids: list[str], where: dict | None = None) -> None:
         store.delete(ids=ids)
 
 
-def index_chunks(chunks: list[dict], embedder: SentenceTransformer, collection) -> None:
+def index_chunks(chunks: list[dict], embedder, collection) -> None:
     if not chunks:
         print("No chunks to index.")
         return
@@ -87,7 +85,9 @@ def index_chunks(chunks: list[dict], embedder: SentenceTransformer, collection) 
         metadatas.append(meta)
 
     print(f"Embedding {len(texts)} chunks...")
-    embeddings = embedder.encode(texts, show_progress_bar=True).tolist()
+    embeddings = embedder.encode(texts, show_progress_bar=True)
+    if hasattr(embeddings, "tolist"):
+        embeddings = embeddings.tolist()
 
     # For a simple rebuild during learning, delete existing IDs then add fresh ones.
     # Scope by user_id: chunk ids are only unique per user.
@@ -107,8 +107,10 @@ def index_chunks(chunks: list[dict], embedder: SentenceTransformer, collection) 
     print(f"Indexed {len(ids)} chunks into {getattr(collection, 'name', 'vector store')}.")
 
 
-def query_chunks(question: str, embedder: SentenceTransformer, collection, n_results: int = 5) -> None:
-    q_emb = embedder.encode([question]).tolist()
+def query_chunks(question: str, embedder, collection, n_results: int = 5) -> None:
+    q_emb = embedder.encode([question])
+    if hasattr(q_emb, "tolist"):
+        q_emb = q_emb.tolist()
     results = collection.query(
         query_embeddings=q_emb,
         n_results=n_results,
@@ -128,14 +130,15 @@ def query_chunks(question: str, embedder: SentenceTransformer, collection, n_res
 
 
 def main() -> None:
+    from app.embed import get_embedder
+
     chunks = load_all_chunks()
     if not chunks:
         print(f"No chunk files found in {CHUNKS_DIR}")
         return
 
-    print(f"Loaded {len(chunks)} chunks.")
-    print(f"Loading embedding model: {EMBEDDING_MODEL_NAME}")
-    embedder = SentenceTransformer(EMBEDDING_MODEL_NAME)
+    print(f"Loaded {len(chunks)} chunks. Loading embedding backend...")
+    embedder = get_embedder()
 
     collection = get_collection()
     index_chunks(chunks, embedder, collection)

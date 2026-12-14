@@ -281,6 +281,21 @@ On Postgres, `init_db()` enables **RLS** on `app_users`, and the vector store en
 
 Chunk rows use a **composite key `(user_id, id)`**, so two users with identically named recordings cannot overwrite each other's vectors.
 
+### Embeddings: local or Hugging Face Inference API
+
+Set `EMBEDDING_BACKEND` to control embeddings:
+
+| `EMBEDDING_BACKEND` | Embeddings | Good for |
+|---|---|---|
+| `local` (default) | `sentence-transformers` loaded in process | local dev / machines with enough RAM |
+| `hf` | Hugging Face Inference API (`HF_TOKEN` required) | free/low-memory deploys (no torch model in app) |
+
+When switching backends or models, rebuild vectors:
+
+```powershell
+python -m app.index.reindex
+```
+
 ### Audio files: Supabase Storage or local
 
 `app/storage.py` picks the file backend at runtime:
@@ -323,7 +338,11 @@ cd E:\voicememory
 python -m venv .venv
 .\.venv\Scripts\activate
 
+# Local/dev (loads embedding model locally; needs torch)
 pip install -r requirements.txt
+
+# Low-memory deploy (uses HF Inference API for embeddings; no torch/sentence-transformers)
+# pip install -r requirements.deploy.txt
 
 # Optional: speaker diarization
 pip install pyannote.audio torch torchaudio soundfile

@@ -1,0 +1,24 @@
+# Slim deploy requirements (cloud embeddings via HF Inference API).
+# Use this for low-memory/free hosts (Render free, etc.).
+
+# Core API
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+python-dotenv>=1.0
+pydantic>=2.0
+
+# Database + vector store
+psycopg[binary]>=3.2
+
+# Retrieval
+rank-bm25>=0.2
+
+# LLM + auth + HTTP
+groq>=0.11
+google-auth>=2.0
+PyJWT>=2.8
+httpx>=0.27
+
+# NOTE: sentence-transformers/torch/chromadb/pyannote intentionally omitted.
+# Set EMBEDDING_BACKEND=hf and provide HF_TOKEN to use cloud embeddings.

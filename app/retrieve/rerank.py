@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from sentence_transformers import CrossEncoder
+import os
 
 
 RERANK_MODEL_NAME = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
 
-def get_reranker() -> CrossEncoder:
+def get_reranker():
+    from sentence_transformers import CrossEncoder
+
     return CrossEncoder(RERANK_MODEL_NAME)
 
 
@@ -16,13 +18,19 @@ def rerank_chunks(
     question: str,
     chunks: list[dict],
     top_k: int = 5,
-    reranker: CrossEncoder | None = None,
+    reranker=None,
 ) -> list[dict]:
     """Rerank chunks by (question, chunk_text) relevance and return top_k."""
     if not chunks:
         return []
 
-    model = reranker or get_reranker()
+    model = reranker
+    if model is None:
+        # In cloud-backend mode, avoid loading a local cross-encoder by default.
+        if (os.getenv("EMBEDDING_BACKEND") or "local").strip().lower() == "hf":
+            return chunks[:top_k]
+        model = get_reranker()
+
     pairs = [(question, c["text"]) for c in chunks]
     scores = model.predict(pairs)
 

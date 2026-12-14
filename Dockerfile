@@ -7,8 +7,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
 WORKDIR /app
 
 # Install Python deps first (better layer caching).
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Default: full requirements (local embeddings). For low-memory cloud-embedding deploy,
+# build with: --build-arg REQUIREMENTS=requirements.deploy.txt
+ARG REQUIREMENTS=requirements.txt
+COPY requirements.txt requirements.deploy.txt ./
+RUN pip install --no-cache-dir -r ${REQUIREMENTS}
 
 # Copy application code.
 COPY app ./app

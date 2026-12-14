@@ -114,9 +114,11 @@ def hybrid_search(
     by_id = {c["id"]: c for c in all_chunks}
     rankings: list[list[str]] = []
 
-    # 1) Vector search (Chroma)
+    # 1) Vector search (Chroma/pgvector)
     if use_vector:
-        q_emb = embedder.encode([question]).tolist()
+        q_emb = embedder.encode([question])
+        if hasattr(q_emb, "tolist"):
+            q_emb = q_emb.tolist()
         # Fetch extra when date filters are active because some results may be filtered out.
         fetch_k = min(max(candidate_k, top_k) * 3 if (date_from or date_to) else candidate_k, len(all_chunks))
         where = {"user_id": user_id} if user_id else None

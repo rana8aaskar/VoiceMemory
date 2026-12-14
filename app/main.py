@@ -6,12 +6,11 @@ from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sentence_transformers import SentenceTransformer
 
 from app.api.routes import router
-from app.config import DATA_DIR, EMBEDDING_MODEL_NAME, ensure_data_dirs
+from app.config import DATA_DIR, ensure_data_dirs
+from app.embed import get_embedder
 from app.index.store import get_store
-from app.retrieve.rerank import get_reranker
 
 
 @asynccontextmanager
@@ -19,16 +18,17 @@ async def lifespan(app: FastAPI):
     ensure_data_dirs()
     print(f"Using DATA_DIR: {DATA_DIR}")
 
-    # Load heavy resources once at startup (not per request).
-    print("Loading embedding model...")
-    app.state.embedder = SentenceTransformer(EMBEDDING_MODEL_NAME)
+    # Load resources at startup. Embeddings can be remote (HF) to keep memory low.
+    print("Loading embedding backend...")
+    app.state.embedder = get_embedder()
+    print(f"Embedding backend: {getattr(app.state.embedder, 'name', 'unknown')}")
 
     print("Opening vector store...")
     app.state.collection = get_store()
     print(f"Vector store: {getattr(app.state.collection, 'name', 'chroma')}")
 
-    print("Loading reranker model...")
-    app.state.reranker = get_reranker()
+    # Lazy-load reranker on first use to reduce startup memory on free hosts.
+    app.state.reranker = None
 
     yield
     # No special cleanup needed for now.

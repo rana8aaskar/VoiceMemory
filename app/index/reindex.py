@@ -14,9 +14,8 @@ from __future__ import annotations
 import json
 import sys
 
-from sentence_transformers import SentenceTransformer
-
 from app.config import EMBEDDING_MODEL_NAME, USERS_DIR
+from app.embed import get_embedder
 from app.index.store import get_store, index_chunks
 from app.storage import ensure_local, list_files
 
@@ -89,7 +88,8 @@ def main() -> None:
     store = get_store()
     print(f"Vector store: {getattr(store, 'name', 'chroma')}")
 
-    embedder = SentenceTransformer(EMBEDDING_MODEL_NAME)
+    embedder = get_embedder()
+    print(f"Embedding backend: {getattr(embedder, 'name', 'unknown')} ({EMBEDDING_MODEL_NAME})")
     index_chunks(chunks, embedder, store)
 
     if hasattr(store, "count"):
