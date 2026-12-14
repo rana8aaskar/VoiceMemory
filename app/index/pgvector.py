@@ -144,7 +144,7 @@ class PgVectorStore:
             row = execute(
                 conn,
                 """
-                SELECT a.atttypmod
+                SELECT a.atttypmod AS dim
                 FROM pg_attribute a
                 WHERE a.attrelid = %s::regclass
                   AND a.attname = 'embedding'
@@ -152,11 +152,12 @@ class PgVectorStore:
                 """,
                 (TABLE,),
             ).fetchone()
-            if row is not None and row[0] != EMBEDDING_DIM:
-                print(f"[pgvector] embedding dim changed ({row[0]} -> {EMBEDDING_DIM}); clearing chunks")
+            existing_dim = row["dim"] if row is not None else None
+            if existing_dim is not None and existing_dim != EMBEDDING_DIM:
+                print(f"[pgvector] embedding dim changed ({existing_dim} -> {EMBEDDING_DIM}); clearing chunks")
                 execute(conn, f"DELETE FROM {TABLE}")
-                execute(conn, f"ALTER TABLE {TABLE} ALTER COLUMN embedding TYPE vector({EMBEDDING_DIM})")
                 execute(conn, f"DROP INDEX IF EXISTS {TABLE}_embedding_idx")
+                execute(conn, f"ALTER TABLE {TABLE} ALTER COLUMN embedding TYPE vector({EMBEDDING_DIM})")
                 conn.commit()
 
             execute(conn, f"CREATE INDEX IF NOT EXISTS {TABLE}_user_id_idx ON {TABLE} (user_id)")

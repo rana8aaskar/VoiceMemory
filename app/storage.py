@@ -120,12 +120,16 @@ class SupabaseStorage(LocalStorage):
 
     def _is_not_found(self, resp: httpx.Response) -> bool:
         # Supabase Storage sometimes returns HTTP 400 with a 404/not_found body.
+        if 200 <= resp.status_code < 300:
+            return False
         if resp.status_code == 404:
             return True
         try:
             body = resp.json()
         except Exception:
             body = {}
+        if not isinstance(body, dict):
+            return False
         msg = str(body.get("message") or body.get("error") or "").lower()
         code = str(body.get("code") or "").lower()
         return (
@@ -182,7 +186,9 @@ class SupabaseStorage(LocalStorage):
             self._url(self._bucket(kind), self._key(user_id, kind, filename)),
             headers=self._headers(),
         )
-        if resp.status_code == 404 or self._is_not_found(resp):
+        if resp.status_code == 404:
+            return None
+        if resp.status_code >= 400 and self._is_not_found(resp):
             return None
         if resp.status_code != 200:
             self._fail(resp, "download")
