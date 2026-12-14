@@ -9,7 +9,6 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from app.config import user_dirs
 from app.index.store import get_store
 from app.storage import delete_recording_files
 

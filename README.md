@@ -246,7 +246,7 @@ Every path in the backend derives from `app/config.py`, so relocating storage is
 DATA_DIR=/data
 ```
 
-This is what makes the app deployable on a host with a mounted volume. Files still live under `DATA_DIR`; users and vectors live in Supabase Postgres. Moving audio itself to Supabase Storage is step 2C.
+This is what makes the app deployable on a host with a mounted volume. With Supabase configured, persistent data lives in Supabase; `DATA_DIR` is used as a local cache/working area.
 
 ### Users and vectors: Postgres or local
 
@@ -273,6 +273,37 @@ On Postgres, `init_db()` enables **RLS** on `app_users`, and the vector store en
 
 Chunk rows use a **composite key `(user_id, id)`**, so two users with identically named recordings cannot overwrite each other's vectors.
 
+### Audio files: Supabase Storage or local
+
+`app/storage.py` picks the file backend at runtime:
+
+| `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` | File storage |
+|---|---|
+| set | Supabase Storage (private buckets) + local cache under `DATA_DIR/users/...` |
+| empty | local files only under `DATA_DIR/users/...` |
+
+Buckets (private):
+- `recordings` — original audio (`<user_id>/<filename>`)
+- `artifacts` — transcripts/chunks (`<user_id>/transcripts/...`, `<user_id>/chunks/...`)
+
+Check storage and create buckets:
+
+```powershell
+python -m app.storage check
+python -m app.storage create-buckets
+```
+
+Migrate existing local files to Supabase Storage:
+
+```powershell
+python -m app.storage migrate
+```
+
+Notes:
+- The server keeps a local cache because ffmpeg/ingestion need real file paths; Supabase Storage is the durable copy.
+- Uploaded filenames are sanitized to safe storage keys.
+- The `SUPABASE_SERVICE_ROLE_KEY` is server-side only — never expose it to the browser.
+
 ---
 
 ## Run locally
@@ -284,7 +315,7 @@ cd E:\voicememory
 python -m venv .venv
 .\.venv\Scripts\activate
 
-pip install fastapi "uvicorn[standard]" python-multipart python-dotenv pydantic "psycopg[binary]" chromadb sentence-transformers groq google-auth pyjwt rank-bm25
+pip install -r requirements.txt
 
 # Optional: speaker diarization
 pip install pyannote.audio torch torchaudio soundfile
@@ -485,7 +516,7 @@ Implemented:
 Not production-grade yet:
 - Rate limiting is per-process/in-memory
 - Background jobs are in-memory and lost on restart
-- Audio/transcript files still live on local disk (`DATA_DIR`); only users and vectors are in Postgres
+- Background jobs are in-memory and lost on restart
 - No audit logging/monitoring
 - No automated tests/CI yet
 
@@ -524,7 +555,7 @@ Privacy note:
 - [x] `DATA_DIR` configurable storage
 - [x] Users in Supabase Postgres (RLS enabled)
 - [x] Vectors in Postgres + pgvector
-- [ ] Audio files in Supabase Storage (step 2C)
+- [x] Audio files in Supabase Storage (step 2C)
 - [ ] Automated tests + CI
 - [ ] Docker + HF Spaces deployment
 - [ ] Visual step progress bar + elapsed time
