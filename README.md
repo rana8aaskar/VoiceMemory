@@ -14,6 +14,21 @@ It is built as a full-stack app with a FastAPI backend and a React frontend, wit
 
 ---
 
+## Live deployment
+
+- Backend: [https://voicememory-1.onrender.com](https://voicememory-1.onrender.com)
+- Frontend: [https://voicememory-cyan.vercel.app](https://voicememory-cyan.vercel.app)
+
+---
+
+## Project stats
+
+- 24 commits
+- 59 tracked files
+- 27,877 lines
+
+---
+
 ## Why this project stands out
 
 Most voice/RAG demos stop at "upload + ask". VoiceMemory goes further:
@@ -49,7 +64,7 @@ FastAPI API
     |      -> Groq Whisper transcription
     |      -> optional pyannote diarization
     |      -> chunk transcript
-    |      -> sentence-transformers embeddings
+    |      -> embeddings (OpenAI API in deployed mode; local sentence-transformers by default)
     |      -> pgvector index in Postgres (user_id, timestamps, speakers)
     |
     +--> Ask
@@ -80,14 +95,14 @@ FastAPI API
 | Auth | Google Identity Services, Google ID token verification, JWT |
 | Speech-to-text | Groq Whisper (`whisper-large-v3-turbo`) |
 | Answer LLM | Groq chat model (`GROQ_MODEL`) |
-| Embeddings | `sentence-transformers/all-MiniLM-L6-v2` |
+| Embeddings | OpenAI `text-embedding-3-small` (deployed) or `sentence-transformers/all-MiniLM-L6-v2` (local) |
 | Vector DB | Postgres + `pgvector` (Supabase), ChromaDB as local fallback |
 | Retrieval | Vector search + BM25 + RRF |
 | Reranking | `cross-encoder/ms-marco-MiniLM-L-6-v2` |
 | Diarization | `pyannote/speaker-diarization-3.1` (optional) |
 | Audio processing | FFmpeg |
 | User DB | Postgres (Supabase) with SQLite fallback (`DATA_DIR/app.db`) |
-| Storage | Local filesystem under `data/users/<user_id>/` |
+| Storage | Supabase Storage (private buckets) + local cache under `DATA_DIR/users/<user_id>/` |
 | Background jobs | In-memory thread job store (demo/local) |
 
 ---
@@ -546,9 +561,9 @@ Implemented:
 Not production-grade yet:
 - Rate limiting is per-process/in-memory
 - Background jobs are in-memory and lost on restart
-- Background jobs are in-memory and lost on restart
 - No audit logging/monitoring
-- No automated tests/CI yet
+
+Basic tests and CI are present.
 
 Privacy note:
 - Audio is sent to Groq for transcription.
@@ -586,8 +601,8 @@ Privacy note:
 - [x] Users in Supabase Postgres (RLS enabled)
 - [x] Vectors in Postgres + pgvector
 - [x] Audio files in Supabase Storage (step 2C)
-- [ ] Automated tests + CI
-- [ ] Docker + HF Spaces deployment
+- [x] Automated tests + CI
+- [x] Deployment (Render + Vercel)
 - [ ] Visual step progress bar + elapsed time
 - [ ] Per-recording filter for "summarize this file"
 - [ ] Persistent job queue (Redis/RQ/Celery)
@@ -599,4 +614,4 @@ Privacy note:
 
 Working MVP: auth, ingestion, hybrid retrieval, reranking, diarization, citations, audio playback, background jobs, demo mode, and evaluation are implemented.
 
-Next priorities: tests + CI, Docker/HF deployment, and a polished demo link.
+Current state: tests + CI are in place, and the project is deployed (backend on Render, frontend on Vercel).
