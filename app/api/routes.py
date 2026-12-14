@@ -15,11 +15,12 @@ from app.auth.deps import get_current_user
 from app.auth.google import verify_google_id_token
 from app.auth.security import create_access_token
 from app.delete_recording import delete_files_for_recording, delete_vectors
-from app.ingest.pipeline import get_user_dirs, ingest_audio_file
+from app.ingest.pipeline import ingest_audio_file
 from app.retrieve.hybrid import hybrid_search
 from app.retrieve.rerank import rerank_chunks
 from app.api.security import rate_limit, sanitize_filename
 from app.api.jobs import create_job, get_job, job_to_dict, run_job_thread, update_job
+from app.storage import delete_recording_files, ensure_local, list_files, save_upload
 import os
 import re
 
@@ -131,23 +132,22 @@ def _list_recordings_for_user(request: Request, user_id: str):
 
 
 def _get_audio_file_for_user(user_id: str, recording_id: str) -> Path:
-    dirs = get_user_dirs(user_id)
-    raw_dir = dirs["raw"]
-    if not raw_dir.exists():
+    names = [
+        name
+        for name in list_files(user_id, "raw")
+        if name.startswith(f"{recording_id}.")
+        and not name.endswith((".diarize.wav", ".transcribe.mp3"))
+    ]
+    if not names:
         raise HTTPException(status_code=404, detail="Audio not found")
 
-    matches = []
-    for p in raw_dir.glob(f"{recording_id}.*"):
-        if not p.is_file():
-            continue
-        if p.name.endswith(".diarize.wav") or p.name.endswith(".transcribe.mp3"):
-            continue
-        matches.append(p)
-
-    if not matches:
-        raise HTTPException(status_code=404, detail="Audio not found")
-    matches.sort(key=lambda p: (p.suffix.lower() == ".wav", p.name))
-    return matches[0]
+    # Prefer wav, then alphabetical, for a deterministic pick.
+    names.sort(key=lambda n: (n.lower().endswith(".wav"), n))
+    for name in names:
+        path = ensure_local(user_id, "raw", name)
+        if path and path.is_file():
+            return path
+    raise HTTPException(status_code=404, detail="Audio not found")
 
 
 def _serve_audio_clip(source: Path, recording_id: str, start: float | None, end: float | None, background_tasks: BackgroundTasks | None):
@@ -195,12 +195,12 @@ def list_recordings(request: Request, current_user: dict = Depends(get_current_u
 
 @router.delete("/recordings/{recording_id}")
 def delete_recording(recording_id: str, current_user: dict = Depends(get_current_user)):
-    deleted_files = delete_files_for_recording(recording_id, current_user["id"])
+    deleted_files = delete_recording_files(current_user["id"], recording_id)
     deleted_vectors = delete_vectors(recording_id, current_user["id"])
     return {
         "status": "ok",
         "recording_id": recording_id,
-        "deleted_files": [str(p) for p in deleted_files],
+        "deleted_files": deleted_files,
         "deleted_vectors": deleted_vectors,
     }
 
@@ -223,16 +223,13 @@ async def upload_audio(
     if suffix not in ALLOWED_EXTENSIONS:
         raise HTTPException(status_code=400, detail=f"Unsupported file type: {suffix}")
 
-    dirs = get_user_dirs(current_user["id"])
-    dirs["raw"].mkdir(parents=True, exist_ok=True)
-    save_path = dirs["raw"] / file.filename
-
     contents = await file.read()
     size_mb = len(contents) / (1024 * 1024)
     if size_mb > MAX_UPLOAD_MB:
         raise HTTPException(status_code=400, detail=f"File too large ({size_mb:.1f} MB). Max is {MAX_UPLOAD_MB} MB.")
 
-    save_path.write_bytes(contents)
+    # Save to local cache (and mirror to Supabase Storage when configured).
+    save_path = save_upload(current_user["id"], file.filename, contents)
 
     app = request.app
     user_id = current_user["id"]

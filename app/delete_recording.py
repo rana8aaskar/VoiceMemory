@@ -11,29 +11,12 @@ from pathlib import Path
 
 from app.config import user_dirs
 from app.index.store import get_store
+from app.storage import delete_recording_files
 
 
-def delete_files_for_recording(recording_id: str, user_id: str) -> list[Path]:
-    """Delete raw/transcript/chunk files matching a recording id for one user."""
-    deleted: list[Path] = []
-    dirs = user_dirs(user_id)
-
-    for p in dirs["raw"].glob(f"{recording_id}.*"):
-        if p.is_file():
-            p.unlink()
-            deleted.append(p)
-
-    transcript = dirs["transcripts"] / f"{recording_id}.json"
-    if transcript.exists():
-        transcript.unlink()
-        deleted.append(transcript)
-
-    chunks = dirs["chunks"] / f"{recording_id}.chunks.json"
-    if chunks.exists():
-        chunks.unlink()
-        deleted.append(chunks)
-
-    return deleted
+def delete_files_for_recording(recording_id: str, user_id: str) -> list[str]:
+    """Delete raw/transcript/chunk files for one recording (local + Supabase Storage)."""
+    return delete_recording_files(user_id, recording_id)
 
 
 def delete_vectors(recording_id: str, user_id: str) -> int:
@@ -73,7 +56,7 @@ def main() -> None:
             print("No matching files found.")
 
         deleted_count = delete_vectors(recording_id, user_id)
-        print(f"Deleted from Chroma: {deleted_count} vector(s)")
+        print(f"Deleted vectors: {deleted_count}")
 
     print("\nDone.")
 

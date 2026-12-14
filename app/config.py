@@ -47,6 +47,8 @@ COLLECTION_NAME = "segments"
 DATABASE_URL = (os.getenv("DATABASE_URL") or "").strip() or None
 SUPABASE_URL = (os.getenv("SUPABASE_URL") or "").strip() or None
 SUPABASE_SERVICE_ROLE_KEY = (os.getenv("SUPABASE_SERVICE_ROLE_KEY") or "").strip() or None
+SUPABASE_RECORDINGS_BUCKET = (os.getenv("SUPABASE_RECORDINGS_BUCKET") or "recordings").strip()
+SUPABASE_ARTIFACTS_BUCKET = (os.getenv("SUPABASE_ARTIFACTS_BUCKET") or "artifacts").strip()
 
 
 def user_dirs(user_id: str) -> dict[str, Path]:

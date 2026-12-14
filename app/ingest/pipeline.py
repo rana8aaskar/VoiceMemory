@@ -12,6 +12,7 @@ from app.ingest.chunk import make_chunks
 from app.ingest.convert import convert_for_transcription
 from app.ingest.diarize import assign_speakers_to_segments, diarize_audio
 from app.ingest.transcribe import transcribe_file
+from app.storage import ensure_local, upload_file
 
 
 def get_user_dirs(user_id: str) -> dict[str, Path]:
@@ -54,6 +55,8 @@ def ingest_audio_file(
     # 2) Transcribe (or reuse existing transcript)
     report("transcribing", "Transcribing audio (this can take a while for long files)...")
     transcript_path = dirs["transcripts"] / f"{recording_id}.json"
+    # Pull a cached transcript from object storage if it is not on this machine.
+    ensure_local(user_id, "transcripts", transcript_path.name)
     if transcript_path.exists():
         transcript = json.loads(transcript_path.read_text(encoding="utf-8"))
     else:
@@ -101,6 +104,7 @@ def ingest_audio_file(
                     temp_diarize_path.unlink()
 
         transcript_path.write_text(json.dumps(transcript, ensure_ascii=False, indent=2), encoding="utf-8")
+        upload_file(user_id, "transcripts", transcript_path.name)
 
     # Cleanup temp file if transcript already existed
     if temp_transcribe_path and temp_transcribe_path.exists():
@@ -119,6 +123,7 @@ def ingest_audio_file(
             chunk.setdefault("metadata", {})["recorded_at"] = recorded_at_value
     chunks_path = dirs["chunks"] / f"{recording_id}.chunks.json"
     chunks_path.write_text(json.dumps(chunks, ensure_ascii=False, indent=2), encoding="utf-8")
+    upload_file(user_id, "chunks", chunks_path.name)
 
     # 4) Index into Chroma
     report("indexing", "Indexing chunks for search...")
