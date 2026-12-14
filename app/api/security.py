@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import os
+import re
 import time
 from collections import defaultdict, deque
+from pathlib import Path
 
 from fastapi import HTTPException, Request
 
@@ -40,6 +42,26 @@ def rate_limit(request: Request, key: str, limit: int, window_seconds: int) -> N
 
 
 def sanitize_filename(name: str) -> str:
-    # Keep only the base name to prevent path traversal.
-    base = os.path.basename(name or "").strip()
-    return base.replace("\x00", "")
+    """Return a safe filename for local disk and Supabase Storage keys.
+
+    - strips path components (prevents traversal)
+    - keeps only [A-Za-z0-9._-], collapses other chars to '_'
+    - preserves the extension
+    """
+    base = os.path.basename(name or "").strip().replace("\x00", "")
+    if not base:
+        return ""
+
+    stem = Path(base).stem
+    suffix = Path(base).suffix.lower()
+
+    safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._-")
+    safe_suffix = re.sub(r"[^A-Za-z0-9.]+", "", suffix)
+
+    if not safe_stem:
+        safe_stem = "upload"
+    if not safe_suffix:
+        safe_suffix = ".bin"
+
+    # Keep names reasonably short (Supabase/object stores have key limits).
+    return (safe_stem[:120] + safe_suffix)[:140]

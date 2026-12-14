@@ -118,6 +118,23 @@ class SupabaseStorage(LocalStorage):
     def _url(self, bucket: str, key: str) -> str:
         return f"{self.base}/object/{bucket}/{quote(key, safe='/')}"
 
+    def _is_not_found(self, resp: httpx.Response) -> bool:
+        # Supabase Storage sometimes returns HTTP 400 with a 404/not_found body.
+        if resp.status_code == 404:
+            return True
+        try:
+            body = resp.json()
+        except Exception:
+            body = {}
+        msg = str(body.get("message") or body.get("error") or "").lower()
+        code = str(body.get("code") or "").lower()
+        return (
+            str(body.get("statusCode")) == "404"
+            or "not found" in msg
+            or "nosuchkey" in code
+            or "nosuchbucket" in code
+        )
+
     def _fail(self, resp: httpx.Response, action: str) -> None:
         try:
             detail = resp.json()
@@ -165,7 +182,7 @@ class SupabaseStorage(LocalStorage):
             self._url(self._bucket(kind), self._key(user_id, kind, filename)),
             headers=self._headers(),
         )
-        if resp.status_code == 404:
+        if resp.status_code == 404 or self._is_not_found(resp):
             return None
         if resp.status_code != 200:
             self._fail(resp, "download")
@@ -199,12 +216,16 @@ class SupabaseStorage(LocalStorage):
         return sorted(names)
 
     def delete(self, user_id: str, kind: str, filename: str) -> bool:
-        resp = self._client.delete(
+        resp = self._client.request(
+            "DELETE",
             f"{self.base}/object/{self._bucket(kind)}",
             headers={**self._headers(), "content-type": "application/json"},
             json={"prefixes": [self._key(user_id, kind, filename)]},
         )
         if resp.status_code not in (200, 204):
+            # Treat missing object as already-deleted.
+            if self._is_not_found(resp):
+                return super().delete(user_id, kind, filename)
             self._fail(resp, "delete")
         return super().delete(user_id, kind, filename)  # drop local cache too
 
