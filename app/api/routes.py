@@ -21,6 +21,7 @@ from app.retrieve.rerank import rerank_chunks
 from app.api.security import rate_limit, sanitize_filename
 from app.api.jobs import create_job, get_job, job_to_dict, run_job_thread, update_job
 from app.storage import delete_recording_files, ensure_local, list_files, save_upload
+from app.db import backend_name, fetchone, get_conn
 import os
 import re
 
@@ -63,6 +64,14 @@ class AskResponse(BaseModel):
 @router.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@router.get("/health/db")
+def health_db():
+    """Lightweight DB ping used by scheduled keep-alive checks."""
+    with get_conn() as conn:
+        row = fetchone(conn, "SELECT 1 AS ok")
+    return {"status": "ok", "db": backend_name(), "result": row["ok"] if row else None}
 
 
 @router.post("/auth/google")
